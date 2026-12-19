@@ -2,6 +2,9 @@
 <html lang="ko">
 <head>
     <meta charset="UTF-8">
+    <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+    <meta http-equiv="Pragma" content="no-cache">
+    <meta http-equiv="Expires" content="0">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>정류장 카운터</title>
     <!-- 화면 자동 꺼짐 방지 -->
@@ -9147,9 +9150,22 @@
         // PWA 설치 및 서비스 워커 등록
         if ('serviceWorker' in navigator) {
             window.addEventListener('load', function() {
-                navigator.serviceWorker.register('sw.js')
+                const hadController = !!navigator.serviceWorker.controller;
+                let refreshing = false;
+                navigator.serviceWorker.addEventListener('controllerchange', function() {
+                    if (!hadController || refreshing) return;
+                    refreshing = true;
+                    window.location.reload();
+                });
+                navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' })
                     .then(function(registration) {
                         console.log('서비스 워커 등록 성공:', registration.scope);
+                        registration.update();
+                        document.addEventListener('visibilitychange', function() {
+                            if (document.visibilityState === 'visible') {
+                                registration.update();
+                            }
+                        });
                     })
                     .catch(function(error) {
                         console.log('서비스 워커 등록 실패:', error);
@@ -9160,6 +9176,11 @@
 
             // 다크모드 버튼 자동 숨김 (5초 후)
             hideThemeButton();
+            });
+            window.addEventListener('pageshow', function(event) {
+                if (event.persisted) {
+                    window.location.reload();
+                }
             });
         }
 

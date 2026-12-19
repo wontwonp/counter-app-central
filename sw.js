@@ -1,4 +1,4 @@
-const CACHE_NAME = 'bus-counter-v5';
+const CACHE_NAME = 'bus-counter-v6';
 const BASE_PATH = new URL('./', self.registration.scope).pathname;
 const urlsToCache = [
   BASE_PATH,
@@ -9,80 +9,81 @@ const urlsToCache = [
   BASE_PATH + 'icons/icon-512x512.svg'
 ];
 
-// 서비스 워커 설치
-self.addEventListener('install', function(event) {
-  event.waitUntil(
-    caches.open(CACHE_NAME)
-      .then(function(cache) {
-        console.log('캐시 열기');
-        // addAll 대신 각 파일을 개별적으로 추가하여 실패한 파일은 무시
-        return Promise.all(
-          urlsToCache.map(function(url) {
-            return cache.add(url).catch(function(err) {
-              console.warn('캐시 실패 (무시됨):', url, err);
-              return null; // 실패해도 계속 진행
-            });
-          })
-        );
-      })
-  );
-});
+function isFreshFile(url) {
+  return url.pathname.endsWith('/') ||
+    url.pathname.endsWith('/index.html') ||
+    url.pathname.endsWith('/sw.js') ||
+    url.pathname.endsWith('/manifest.json');
+}
 
-// 서비스 워커 활성화
-self.addEventListener('activate', function(event) {
+function networkFirst(request) {
+  return fetch(request, { cache: 'no-store' })
+    .then(function(response) {
+      if (response && response.status === 200) {
+        const copy = response.clone();
+        caches.open(CACHE_NAME).then(function(cache) {
+          cache.put(request, copy);
+        });
+        return response;
+      }
+      return caches.match(request).then(function(cached) {
+        return cached || response;
+      });
+    })
+    .catch(function() {
+      return caches.match(request).then(function(cached) {
+        return cached || caches.match(BASE_PATH + 'index.html') || caches.match(BASE_PATH);
+      });
+    });
+}
+
+self.addEventListener('install', function(event) {
+  self.skipWaiting();
   event.waitUntil(
-    caches.keys().then(function(cacheNames) {
+    caches.open(CACHE_NAME).then(function(cache) {
       return Promise.all(
-        cacheNames.map(function(cacheName) {
-          if (cacheName !== CACHE_NAME) {
-            console.log('이전 캐시 삭제:', cacheName);
-            return caches.delete(cacheName);
-          }
+        urlsToCache.map(function(url) {
+          return cache.add(url).catch(function(err) {
+            console.warn('캐시 실패 (무시됨):', url, err);
+            return null;
+          });
         })
       );
     })
   );
 });
 
-// 네트워크 요청 가로채기
-self.addEventListener('fetch', function(event) {
-  const requestUrl = new URL(event.request.url);
-  
-  // 네비게이션 요청 (페이지 로드)인 경우
-  if (event.request.mode === 'navigate') {
-    event.respondWith(
-      fetch(event.request)
-        .then(function(response) {
-          // 성공하면 응답 반환
-          if (response && response.status === 200) {
-            return response;
+self.addEventListener('activate', function(event) {
+  event.waitUntil(
+    caches.keys().then(function(cacheNames) {
+      return Promise.all(
+        cacheNames.map(function(cacheName) {
+          if (cacheName !== CACHE_NAME) {
+            return caches.delete(cacheName);
           }
-          // 404 등 실패 시 index.html로 fallback
-          return caches.match(BASE_PATH + 'index.html') || caches.match(BASE_PATH);
         })
-        .catch(function(error) {
-          // 네트워크 오류 시 캐시에서 index.html 반환
-          return caches.match(BASE_PATH + 'index.html') || caches.match(BASE_PATH);
-        })
-    );
-    return;
-  }
-  
-  // 일반 리소스 요청
-  event.respondWith(
-    caches.match(event.request)
-      .then(function(response) {
-        // 캐시에서 찾으면 캐시된 버전 반환
-        if (response) {
-          return response;
+      );
+    }).then(function() {
+      return self.clients.claim();
+    }).then(function() {
+      return self.clients.matchAll({ type: 'window' });
+    }).then(function(clients) {
+      return Promise.all(clients.map(function(client) {
+        if (client.navigate) {
+          return client.navigate(client.url).catch(function() {});
         }
-        // 네트워크 요청 시도
-        return fetch(event.request);
-      })
+      }));
+    })
   );
 });
 
+self.addEventListener('fetch', function(event) {
+  const requestUrl = new URL(event.request.url);
 
+  if (event.request.mode === 'navigate' || isFreshFile(requestUrl)) {
+    event.respondWith(networkFirst(event.request));
+    return;
+  }
 
-
-
+  event.respondWith(networkFirst(event.request));
+});
