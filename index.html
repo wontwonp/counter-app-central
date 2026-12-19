@@ -929,6 +929,20 @@
             color: #333;
         }
 
+        .route-name-edit {
+            display: flex;
+            align-items: center;
+            gap: 15px;
+            margin-bottom: 20px;
+        }
+
+        .route-name-edit label {
+            min-width: 100px;
+            text-align: left;
+            font-size: 1.1rem;
+            color: white;
+        }
+
         .button-group {
             display: flex;
             gap: 20px;
@@ -1625,6 +1639,22 @@
         .route-info {
             font-size: 0.9rem;
             color: rgba(255, 255, 255, 0.7);
+        }
+
+        .saved-routes-back {
+            display: flex;
+            justify-content: center;
+            margin: 8px 0 24px;
+        }
+
+        .saved-routes-back .reset-btn {
+            width: min(300px, 90%);
+            border: none;
+            border-radius: 10px;
+            padding: 14px 20px;
+            font-size: 1.1rem;
+            font-weight: bold;
+            cursor: pointer;
         }
 
         .delete-route-btn {
@@ -2843,6 +2873,9 @@
                 <input type="number" id="station-count" min="1" max="20" placeholder="정류장 개수" class="number-input" oninput="updateStationCount()">
                 <button id="count-submit" class="submit-btn" onclick="submitStationCount()" disabled>확인</button>
             </div>
+            <div class="saved-routes-back">
+                <button type="button" class="reset-btn" onclick="returnToSelectionFromSavedRoutes()">처음으로</button>
+            </div>
         </div>
 
         <!-- 컬리 정류장 개수 입력 페이지 -->
@@ -2865,12 +2898,19 @@
                 <input type="number" id="kurly-station-count" min="1" max="20" placeholder="정류장 개수" class="number-input" oninput="updateKurlyStationCount()">
                 <button id="kurly-count-submit" class="submit-btn" onclick="submitKurlyStationCount()" disabled>확인</button>
             </div>
+            <div class="saved-routes-back">
+                <button type="button" class="reset-btn" onclick="returnToSelectionFromSavedRoutes()">처음으로</button>
+            </div>
         </div>
 
         <!-- 컬리 정류장 이름 입력 페이지 -->
         <div id="kurly-station-names-page" class="hidden">
             <div class="station-names-input">
                 <h2>정류장 이름을 입력하세요</h2>
+                <div class="route-name-edit">
+                    <label for="kurly-edit-route-name">노선 이름:</label>
+                    <input type="text" id="kurly-edit-route-name" class="station-name-input" placeholder="노선 이름" lang="ko" ime-mode="active" oninput="updateEditedRouteName(this.value)">
+                </div>
                 <div id="kurly-station-inputs" class="station-inputs"></div>
                 <div class="station-adjust-controls">
                     <span class="station-adjust-label">정류장</span>
@@ -2896,6 +2936,10 @@
                                style="width: 20px; height: 20px; cursor: pointer;">
                         <span>심야운행</span>
                     </label>
+                </div>
+                <div class="route-name-edit">
+                    <label for="edit-route-name">노선 이름:</label>
+                    <input type="text" id="edit-route-name" class="station-name-input" placeholder="노선 이름" lang="ko" ime-mode="active" oninput="updateEditedRouteName(this.value)">
                 </div>
                 <div id="station-inputs" class="station-inputs"></div>
                 <div class="station-adjust-controls">
@@ -3251,6 +3295,7 @@
         let stationDepartureTimes = [];
         let selectedTimePeriod = 'morning'; // 'morning', 'afternoon', 'night', 또는 'evening'
         let isLoadedRoute = false; // 불러온 노선인지 추적
+        let loadedRouteOriginalName = ''; // 수정 중인 노선의 기존 이름
         let completedTimePeriods = { morning: false, afternoon: false, night: false, evening: false }; // 완료된 운행 시간대 추적
         let currentService = 'coupang'; // 'coupang' 또는 'kurly' - 현재 선택된 서비스
         let isEveningMode = false; // 퇴근운행 모드 (역순 카운트)
@@ -5993,6 +6038,7 @@
             stationCount = parseInt(document.getElementById('station-count').value) || 0;
             routeName = document.getElementById('route-name').value.trim();
             isLoadedRoute = false; // 새로운 노선임을 표시
+            loadedRouteOriginalName = '';
             updateSaveRouteButtonText();
             
             if (routeName === '') {
@@ -6039,6 +6085,7 @@
         function createStationInputs() {
             const stationInputs = document.getElementById('station-inputs');
             stationInputs.innerHTML = '';
+            fillRouteNameEditFields();
             
             // 심야운행 체크박스 표시/숨김 (쿠팡일 때만)
             const globalNightServiceLabel = document.getElementById('global-night-service-label');
@@ -6209,6 +6256,59 @@
             localStorage.setItem('savedDepartureTimes', JSON.stringify(savedDepartureTimes));
         }
 
+        function fillRouteNameEditFields() {
+            const daisoEdit = document.getElementById('edit-route-name');
+            const kurlyEdit = document.getElementById('kurly-edit-route-name');
+            if (daisoEdit && document.activeElement !== daisoEdit) {
+                daisoEdit.value = routeName || '';
+            }
+            if (kurlyEdit && document.activeElement !== kurlyEdit) {
+                kurlyEdit.value = routeName || '';
+            }
+        }
+
+        function updateEditedRouteName(value) {
+            if (!isRouteAdmin()) return;
+            routeName = value;
+            window.routeName = routeName;
+            const createInput = document.getElementById(currentService === 'kurly' ? 'kurly-route-name' : 'route-name');
+            if (createInput) {
+                createInput.value = routeName;
+            }
+            if (currentService === 'kurly') {
+                checkKurlyAllNamesFilled();
+            } else {
+                checkAllNamesFilled();
+            }
+        }
+
+        function readEditedRouteName() {
+            const editInput = document.getElementById(currentService === 'kurly' ? 'kurly-edit-route-name' : 'edit-route-name');
+            if (editInput) {
+                return editInput.value.trim();
+            }
+            return (routeName || '').trim();
+        }
+
+        function findSavedRouteIndex(savedRoutes) {
+            if (isLoadedRoute && loadedRouteOriginalName) {
+                return savedRoutes.findIndex(route => route.name === loadedRouteOriginalName);
+            }
+            return savedRoutes.findIndex(route => route.name === routeName);
+        }
+
+        function routeNameUsedByOther(savedRoutes, routeIndex) {
+            return savedRoutes.some((route, index) => route.name === routeName && index !== routeIndex);
+        }
+
+        function rememberRenamedRoute(previousName) {
+            loadedRouteOriginalName = routeName;
+            const routeNameKey = currentService === 'kurly' ? 'kurlySavedRouteName' : 'savedRouteName';
+            if (previousName && loadFromLocalStorage(routeNameKey) === previousName) {
+                saveToLocalStorage(routeNameKey, routeName);
+            }
+        }
+
         function updateSaveRouteButtonText() {
             const html = isLoadedRoute
                 ? '<span class="button-text-top">수정</span><span class="button-text-bottom">하기</span>'
@@ -6268,7 +6368,7 @@
 
         // 모든 정류장 이름이 입력되었는지 확인
         function checkAllNamesFilled() {
-            const allFilled = stations.every(station => station.name.trim() !== '');
+            const allFilled = stations.every(station => station.name.trim() !== '') && (routeName || '').trim() !== '';
             document.getElementById('start-counting').disabled = !allFilled;
             document.getElementById('save-route').disabled = !allFilled;
             const removeBtn = document.getElementById('remove-station');
@@ -6380,6 +6480,40 @@
         }
 
         // 다시 설정 (시작 페이지로 돌아가기)
+        function returnToSelectionFromSavedRoutes() {
+            const selectionPage = document.getElementById('selection-page');
+            const stationCountPage = document.getElementById('station-count-page');
+            const stationNamesPage = document.getElementById('station-names-page');
+            const kurlyStationCountPage = document.getElementById('kurly-station-count-page');
+            const kurlyStationNamesPage = document.getElementById('kurly-station-names-page');
+            const keypadPage = document.getElementById('keypad-page');
+
+            if (stationCountPage) {
+                stationCountPage.classList.add('hidden');
+                stationCountPage.style.display = 'none';
+            }
+            if (stationNamesPage) {
+                stationNamesPage.classList.add('hidden');
+                stationNamesPage.style.display = 'none';
+            }
+            if (kurlyStationCountPage) {
+                kurlyStationCountPage.classList.add('hidden');
+                kurlyStationCountPage.style.display = 'none';
+            }
+            if (kurlyStationNamesPage) {
+                kurlyStationNamesPage.classList.add('hidden');
+                kurlyStationNamesPage.style.display = 'none';
+            }
+            if (keypadPage) {
+                keypadPage.classList.add('hidden');
+                keypadPage.style.display = 'none';
+            }
+            if (selectionPage) {
+                selectionPage.classList.remove('hidden');
+                selectionPage.style.display = 'flex';
+            }
+        }
+
         function resetSetup() {
             stationCount = 0;
             stations = [];
@@ -7701,6 +7835,11 @@
                                    routeName || 
                                    '';
             }
+            const displayRouteName = currentService === 'kurly'
+                ? `컬리 / ${currentRouteName || ''}`
+                : currentService === 'newservice'
+                    ? `다이소 / ${currentRouteName || ''}`
+                    : (currentRouteName || '');
             console.log('이미지 생성 시작, routeName:', currentRouteName, 'currentService:', currentService);
             console.log('kurlySavedRouteName:', loadFromLocalStorage('kurlySavedRouteName'));
             console.log('window.routeName:', window.routeName);
@@ -7768,7 +7907,9 @@
             // 최소 너비 보장 (노선명 + 여백) - 임시 tableWidth 사용
             const tempTableWidth = canvas.width - (tableX * 2);
             const minFirstColWidth = tempTableWidth * (isKurly ? 0.4 : 0.5);
-            const requiredFirstColWidth = Math.max(minFirstColWidth, maxStationNameWidth + 30); // 여백 30px 추가
+            ctx.font = `bold ${headerFontSize}px Arial`;
+            const routeTitleWidth = ctx.measureText(displayRouteName).width;
+            const requiredFirstColWidth = Math.max(minFirstColWidth, maxStationNameWidth + 30, routeTitleWidth + 30); // 여백 30px 추가
             
             // 심야운행이 체크되어 있는지 확인
             const hasNightService = stations && stations.length > 0 && stations.some(station => 
@@ -7844,8 +7985,8 @@
             let currentX = tableX;
             for (let i = 0; i < colWidths.length; i++) {
                 if (i === 0) {
-                    // 첫 번째 컬럼 (노선이름 통합) - 주황색
-                    ctx.fillStyle = '#FF8C00';
+                    // 첫 번째 컬럼 (노선이름 통합) - 컬리는 연보라색, 그 외는 주황색
+                    ctx.fillStyle = isKurly ? '#D69FF5' : '#FF8C00';
                 } else if (i === 1 || i === 3 || (hasNightService && i === 5)) {
                     // 출발시간 컬럼 (오전, 오후, 심야) - 연두색
                     ctx.fillStyle = '#C6E0B4';
@@ -7886,7 +8027,6 @@
                 if (i === 0) {
                     // 첫 번째 컬럼에 노선이름 표시 (검은색 텍스트)
                     ctx.fillStyle = '#000000';
-                    const displayRouteName = isKurly ? `컬리 / ${currentRouteName || ''}` : (currentRouteName || '');
                     ctx.fillText(displayRouteName, currentX + colWidths[i]/2, headerRowY + rowHeight/2 + textYOffset);
                 } else if (headers[i]) { // 빈 문자열이 아닌 경우만 텍스트 표시
                     ctx.fillStyle = '#000000';
@@ -8631,6 +8771,8 @@
                 alert('노선은 관리자만 저장할 수 있습니다.');
                 return;
             }
+            routeName = readEditedRouteName();
+            window.routeName = routeName;
             if (!routeName || stations.length === 0) {
                 alert('저장할 노선 정보가 없습니다.');
                 return;
@@ -8651,12 +8793,22 @@
             };
             
             const savedRoutes = JSON.parse(loadFromLocalStorage('newserviceSavedRoutes') || '[]');
-            const existingIndex = savedRoutes.findIndex(route => route.name === routeName);
+            const existingIndex = findSavedRouteIndex(savedRoutes);
+            const previousName = isLoadedRoute ? (loadedRouteOriginalName || routeName) : routeName;
+
+            if (routeNameUsedByOther(savedRoutes, existingIndex)) {
+                alert('같은 이름의 노선이 이미 있습니다.');
+                return;
+            }
             
             if (isLoadedRoute) {
-                if (existingIndex === -1) return;
+                if (existingIndex === -1) {
+                    alert('수정할 노선을 찾을 수 없습니다.');
+                    return;
+                }
                 savedRoutes[existingIndex] = routeData;
                 saveCentralRoutes('newservice', savedRoutes).then(() => {
+                    rememberRenamedRoute(previousName);
                     alert(`"${routeName}" 노선이 수정되었습니다.`);
                     updateSavedRoutesDisplay();
                 }).catch(() => {
@@ -8708,6 +8860,7 @@
         function loadRoute(routeData) {
             if (confirm(`"${routeData.name}" 노선을 불러오시겠습니까?`)) {
                 routeName = routeData.name;
+                loadedRouteOriginalName = routeData.name;
                 stationCount = routeData.stationCount;
                 isLoadedRoute = true; // 불러온 노선임을 표시
                 updateSaveRouteButtonText();
@@ -9025,6 +9178,7 @@
             stationCount = parseInt(document.getElementById('kurly-station-count').value) || 0;
             routeName = document.getElementById('kurly-route-name').value.trim();
             isLoadedRoute = false; // 새로운 노선임을 표시
+            loadedRouteOriginalName = '';
             updateSaveRouteButtonText();
             
             if (routeName === '') {
@@ -9072,6 +9226,7 @@
         function createKurlyStationInputs() {
             const stationInputs = document.getElementById('kurly-station-inputs');
             stationInputs.innerHTML = '';
+            fillRouteNameEditFields();
             stations.forEach((station, index) => {
                 const inputGroup = document.createElement('div');
                 inputGroup.className = 'station-input-group';
@@ -9142,7 +9297,7 @@
 
         // 컬리 모든 정류장 이름이 입력되었는지 확인
         function checkKurlyAllNamesFilled() {
-            const allFilled = stations.every(station => station.name.trim() !== '');
+            const allFilled = stations.every(station => station.name.trim() !== '') && (routeName || '').trim() !== '';
             document.getElementById('kurly-start-counting').disabled = !allFilled;
             document.getElementById('kurly-save-route').disabled = !allFilled;
             const removeBtn = document.getElementById('kurly-remove-station');
@@ -9155,10 +9310,8 @@
         function startKurlyCounting() {
             if (stations.every(station => station.name.trim() !== '')) {
                 // 노선 이름 가져오기
-                const kurlyRouteNameInput = document.getElementById('kurly-route-name');
-                if (kurlyRouteNameInput) {
-                    routeName = kurlyRouteNameInput.value.trim();
-                }
+                routeName = readEditedRouteName();
+                window.routeName = routeName;
                 
                 // 도착시간 복원 (가장 먼저 실행)
                 loadArrivalTimes();
@@ -9285,6 +9438,12 @@
                 alert('노선은 관리자만 저장할 수 있습니다.');
                 return;
             }
+            routeName = readEditedRouteName();
+            window.routeName = routeName;
+            if (!routeName) {
+                alert('노선 이름을 입력해주세요.');
+                return;
+            }
             if (stations.every(station => station.name.trim() !== '')) {
                 const savedRoutes = JSON.parse(localStorage.getItem('kurlySavedRoutes') || '[]');
                 const newRoute = {
@@ -9298,13 +9457,27 @@
                     createdAt: new Date().toISOString()
                 };
                 
-                const existingIndex = savedRoutes.findIndex(r => r.name === routeName);
-                if (existingIndex >= 0) {
+                const existingIndex = findSavedRouteIndex(savedRoutes);
+                const previousName = isLoadedRoute ? (loadedRouteOriginalName || routeName) : routeName;
+                if (routeNameUsedByOther(savedRoutes, existingIndex)) {
+                    alert('같은 이름의 노선이 이미 있습니다.');
+                    return;
+                }
+                if (isLoadedRoute) {
+                    if (existingIndex === -1) {
+                        alert('수정할 노선을 찾을 수 없습니다.');
+                        return;
+                    }
+                    savedRoutes[existingIndex] = newRoute;
+                } else if (existingIndex >= 0) {
                     savedRoutes[existingIndex] = newRoute;
                 } else {
                     savedRoutes.push(newRoute);
                 }
                 saveCentralRoutes('kurly', savedRoutes).then(() => {
+                    if (isLoadedRoute) {
+                        rememberRenamedRoute(previousName);
+                    }
                     alert(isLoadedRoute ? '노선이 수정되었습니다.' : '노선이 저장되었습니다.');
                     updateKurlySavedRoutesDisplay();
                 }).catch(() => {
@@ -9437,6 +9610,7 @@
             stationCount = route.stationCount;
             routeName = loadedRouteName;
             window.routeName = loadedRouteName;
+            loadedRouteOriginalName = loadedRouteName;
             // localStorage에도 저장
             localStorage.setItem('kurlySavedRouteName', loadedRouteName);
             isLoadedRoute = true;
