@@ -2959,6 +2959,17 @@
             <div class="current-station">
                 <h2 id="current-station-name">현재 정류장: </h2>
                 <p id="current-station-count">총 탑승자수: 0</p>
+                <!-- 택시 인원 표시 (45명 이상일 때만 표시) -->
+                <div id="taxi-passenger-section" style="display: none; margin-top: 6px; text-align: center;">
+                    <!--
+                    <button id="add-taxi-btn" onclick="addTaxiPassenger()" class="taxi-btn" style="background: linear-gradient(135deg, #FF9800 0%, #F57C00 100%); color: white; border: none; padding: 15px 30px; border-radius: 10px; font-size: 1.1rem; font-weight: bold; cursor: pointer; box-shadow: 0 4px 15px rgba(255, 152, 0, 0.3);">
+                        택시 인원 추가
+                    </button>
+                    -->
+                    <div id="taxi-passenger-count" style="color: white; font-size: 1rem;">
+                        택시 인원: <span id="taxi-count-display">0</span>명
+                    </div>
+                </div>
             </div>
 
             <!-- 시간대 토글 버튼 -->
@@ -2968,16 +2979,6 @@
                     <button id="afternoon-btn-keypad" class="time-period-btn" onclick="selectTimePeriod('afternoon')">오후 운행</button>
                     <button id="night-btn-keypad" class="time-period-btn" onclick="selectTimePeriod('night')" style="display: none;">심야운행</button>
                     <button id="evening-btn-keypad" class="time-period-btn" onclick="selectTimePeriod('evening')" style="display: none;">퇴근운행</button>
-                </div>
-            </div>
-            
-            <!-- 택시 인원 추가 버튼 (쿠팡 전용, 45명 이상일 때만 표시) -->
-            <div id="taxi-passenger-section" style="display: none; margin-top: 15px; margin-bottom: 15px; text-align: center;">
-                <button id="add-taxi-btn" onclick="addTaxiPassenger()" class="taxi-btn" style="background: linear-gradient(135deg, #FF9800 0%, #F57C00 100%); color: white; border: none; padding: 15px 30px; border-radius: 10px; font-size: 1.1rem; font-weight: bold; cursor: pointer; box-shadow: 0 4px 15px rgba(255, 152, 0, 0.3);">
-                    택시 인원 추가
-                </button>
-                <div id="taxi-passenger-count" style="margin-top: 10px; color: white; font-size: 1rem;">
-                    택시 인원: <span id="taxi-count-display">0</span>명
                 </div>
             </div>
 
