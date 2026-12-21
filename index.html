@@ -2768,14 +2768,10 @@
         }
     </style>
 </head>
-<body>
+<body class="dark-mode">
     <!-- 왼쪽 상단 관리자 트리거 영역 -->
     <div class="admin-trigger-area" id="admin-trigger-area"></div>
     
-    <div class="theme-toggle-area">
-        <button class="theme-toggle" onclick="toggleTheme()" id="theme-toggle">🌙</button>
-    </div>
-
     <!-- 비밀번호 입력 모달 -->
     <div class="password-modal" id="password-modal">
         <div class="password-modal-content">
@@ -3066,9 +3062,6 @@
 
     <!-- 차량현황 페이지 (창원1센터) -->
     <div id="vehicle-status-1-page" class="hidden" style="position: fixed; top: 0; left: 0; width: 100%; height: 100%; z-index: 10000; overflow: hidden; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);">
-        <div class="theme-toggle-area" style="background: transparent; box-shadow: rgba(0, 0, 0, 0) 0px 2px 10px;">
-            <button class="theme-toggle" onclick="toggleTheme()" id="theme-toggle">🌙</button>
-        </div>
         <div style="height: 100%; overflow-y: auto; overflow-x: hidden;">
         <div style="max-width: 1200px; margin: 0 auto; padding: 20px;">
             <div id="contentBox1" style="background: transparent; border-radius: 10px; padding: 30px;">
@@ -3109,9 +3102,6 @@
 
     <!-- 차량현황 페이지 (부산허브 - 다이소 전용) -->
     <div id="vehicle-status-busan-page" class="hidden" style="position: fixed; top: 0; left: 0; width: 100%; height: 100%; z-index: 10000; overflow: hidden; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);">
-        <div class="theme-toggle-area" style="background: transparent; box-shadow: rgba(0, 0, 0, 0) 0px 2px 10px;">
-            <button class="theme-toggle" onclick="toggleTheme()" id="theme-toggle">🌙</button>
-        </div>
         <div style="height: 100%; overflow-y: auto; overflow-x: hidden;">
         <div style="max-width: 1200px; margin: 0 auto; padding: 20px;">
             <div id="contentBoxBusan" style="background: transparent; border-radius: 10px; padding: 30px;">
@@ -3152,9 +3142,6 @@
 
     <!-- 차량현황 페이지 (창원3센터) -->
     <div id="vehicle-status-3-page" class="hidden" style="position: fixed; top: 0; left: 0; width: 100%; height: 100%; z-index: 10000; overflow: hidden; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);">
-        <div class="theme-toggle-area" style="background: transparent; box-shadow: rgba(0, 0, 0, 0) 0px 2px 10px;">
-            <button class="theme-toggle" onclick="toggleTheme()" id="theme-toggle">🌙</button>
-        </div>
         <div style="height: 100%; overflow-y: auto; overflow-x: hidden;">
         <div style="max-width: 1200px; margin: 0 auto; padding: 20px;">
             <div id="contentBox3" style="background: transparent; border-radius: 10px; padding: 30px;">
@@ -3195,9 +3182,6 @@
 
     <!-- 차량현황 페이지 (창원4센터) -->
     <div id="vehicle-status-4-page" class="hidden" style="position: fixed; top: 0; left: 0; width: 100%; height: 100%; z-index: 10000; overflow: hidden; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);">
-        <div class="theme-toggle-area" style="background: transparent; box-shadow: rgba(0, 0, 0, 0) 0px 2px 10px;">
-            <button class="theme-toggle" onclick="toggleTheme()" id="theme-toggle">🌙</button>
-        </div>
         <div style="height: 100%; overflow-y: auto; overflow-x: hidden;">
         <div style="max-width: 1200px; margin: 0 auto; padding: 20px;">
             <div id="contentBox4" style="background: transparent; border-radius: 10px; padding: 30px;">
@@ -3293,7 +3277,7 @@
         let currentStationIndex = 0;
         let currentInput = '';
         let stationCount = 0;
-        let isDarkMode = false;
+        let isDarkMode = true;
         let routeName = '';
         let stationDepartureTimes = [];
         let selectedTimePeriod = 'morning'; // 'morning', 'afternoon', 'night', 또는 'evening'
@@ -3392,21 +3376,12 @@
             });
         }
 
-        // 다크모드 토글 함수
+        // 다크모드 고정
         window.toggleTheme = function() {
-            isDarkMode = !isDarkMode;
+            isDarkMode = true;
             const body = document.body;
-            const themeToggle = document.getElementById('theme-toggle');
-            
-            if (isDarkMode) {
-                body.classList.add('dark-mode');
-                themeToggle.textContent = '☀️';
-                localStorage.setItem('darkMode', 'true');
-            } else {
-                body.classList.remove('dark-mode');
-                themeToggle.textContent = '🌙';
-                localStorage.setItem('darkMode', 'false');
-            }
+            body.classList.add('dark-mode');
+            localStorage.setItem('darkMode', 'true');
             
             // 입차현황 페이지가 열려있으면 다크모드 업데이트
             const vehicleStatus1Page = document.getElementById('vehicle-status-1-page');
@@ -5042,14 +5017,11 @@
             }
         }
 
-        // 페이지 로드 시 저장된 테마 설정 불러오기
+        // 항상 다크모드로 시작
         function loadTheme() {
-            const savedTheme = localStorage.getItem('darkMode');
-            if (savedTheme === 'true') {
-                isDarkMode = true;
-                document.body.classList.add('dark-mode');
-                document.getElementById('theme-toggle').textContent = '☀️';
-            }
+            isDarkMode = true;
+            document.body.classList.add('dark-mode');
+            localStorage.setItem('darkMode', 'true');
         }
 
         // 정류장 개수 업데이트 함수
@@ -7960,7 +7932,15 @@
             const tableWidth = colWidths.reduce((sum, width) => sum + width, 0);
 
             // 도착시간 문구 등으로 표가 넓어지면 캔버스도 맞춤
-            if (tableWidth + 40 > canvas.width) {
+            // 컬리는 다이소 공유 이미지와 같은 비율의 좌우 여백을 둔다
+            if (isKurly) {
+                const daisoSideMargin = 103;
+                const daisoCanvasWidth = 1300;
+                const sideMargin = Math.round(daisoSideMargin * tableWidth / (daisoCanvasWidth - daisoSideMargin * 2));
+                canvas.width = tableWidth + sideMargin * 2;
+                ctx.fillStyle = '#ffffff';
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+            } else if (tableWidth + 40 > canvas.width) {
                 canvas.width = tableWidth + 40;
                 ctx.fillStyle = '#ffffff';
                 ctx.fillRect(0, 0, canvas.width, canvas.height);
