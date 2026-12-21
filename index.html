@@ -5149,6 +5149,7 @@
                     station.morningCount = 0;
                     station.afternoonCount = 0;
                     station.nightCount = 0; // 날짜 변경 시 심야운행도 초기화
+                    clearStationTaxiOverflow(station);
                 });
                 localStorage.setItem('savedStations', JSON.stringify(savedStations));
                 
@@ -5161,6 +5162,7 @@
                             station.morningCount = 0;
                             station.afternoonCount = 0;
                             station.nightCount = 0; // 날짜 변경 시 심야운행도 초기화
+                            clearStationTaxiOverflow(station);
                         }
                     });
                     // 메모리 업데이트 후 다시 저장
@@ -5179,6 +5181,7 @@
                     if (station.eveningCount !== undefined) {
                         station.eveningCount = 0;
                     }
+                    clearStationTaxiOverflow(station);
                 });
                 localStorage.setItem('kurlySavedStations', JSON.stringify(kurlySavedStations));
                 
@@ -5192,6 +5195,7 @@
                             if (station.eveningCount !== undefined) {
                                 station.eveningCount = 0;
                             }
+                            clearStationTaxiOverflow(station);
                         }
                     });
                 }
@@ -6816,6 +6820,59 @@
             document.getElementById('number-display').textContent = currentInput || '0';
         }
 
+        function getCurrentBusTotal() {
+            if (currentService === 'newservice') {
+                return stations.reduce((sum, station) => sum + (station.count || 0), 0);
+            }
+            if (selectedTimePeriod === 'afternoon') {
+                return stations.reduce((sum, station) => sum + (station.afternoonCount || 0), 0);
+            }
+            if (selectedTimePeriod === 'evening') {
+                return stations.reduce((sum, station) => sum + (station.eveningCount || 0), 0);
+            }
+            if (selectedTimePeriod === 'night') {
+                return stations.reduce((sum, station) => sum + (station.nightCount || 0), 0);
+            }
+            return stations.reduce((sum, station) => sum + (station.morningCount || 0), 0);
+        }
+
+        function getCurrentTaxiKey() {
+            if (currentService === 'newservice') return 'morning';
+            if (selectedTimePeriod === 'afternoon' || selectedTimePeriod === 'evening' || selectedTimePeriod === 'night') {
+                return selectedTimePeriod;
+            }
+            return 'morning';
+        }
+
+        function addTaxiOverflow(station, amount) {
+            if (!station || amount <= 0) return;
+            const key = getCurrentTaxiKey();
+            taxiPassengers[key] = (taxiPassengers[key] || 0) + amount;
+            const field = 'taxiOverflow_' + key;
+            station[field] = (station[field] || 0) + amount;
+            saveToLocalStorage('taxiPassengers', JSON.stringify(taxiPassengers));
+        }
+
+        function subtractStationTaxiOverflow(station) {
+            if (!station) return;
+            ['morning', 'afternoon', 'evening', 'night'].forEach(key => {
+                const field = 'taxiOverflow_' + key;
+                const amount = station[field] || 0;
+                if (amount > 0) {
+                    taxiPassengers[key] = Math.max(0, (taxiPassengers[key] || 0) - amount);
+                    station[field] = 0;
+                }
+            });
+            saveToLocalStorage('taxiPassengers', JSON.stringify(taxiPassengers));
+        }
+
+        function clearStationTaxiOverflow(station) {
+            if (!station) return;
+            ['morning', 'afternoon', 'evening', 'night'].forEach(key => {
+                station['taxiOverflow_' + key] = 0;
+            });
+        }
+
         // 엔터 (숫자 입력 완료)
         function enterNumber() {
             console.log('=== enterNumber() 호출 ===');
@@ -6834,9 +6891,18 @@
             if (currentStationIndex < stations.length && currentStationIndex >= 0) {
                 // 입력된 숫자가 있으면 그 값을, 없으면 0을 추가
                 const inputValue = currentInput ? parseInt(currentInput) : 0;
+                let countedValue = inputValue;
+                let taxiAdd = 0;
+
+                // 컬리/다이소는 45명을 넘긴 인원을 택시 인원으로 자동 합산
+                if ((currentService === 'kurly' || currentService === 'newservice') && inputValue > 0) {
+                    const room = Math.max(0, 45 - getCurrentBusTotal());
+                    countedValue = Math.min(inputValue, room);
+                    taxiAdd = inputValue - countedValue;
+                }
                 
-                // 쿠팡/컬리/새 서비스일 때 45명 제한 로직 (0명이 아닐 때만 체크)
-                if (currentService === 'coupang' || currentService === 'kurly' || currentService === 'newservice') {
+                // 쿠팡은 기존처럼 45명을 넘기면 입력하지 않음
+                if (currentService === 'coupang') {
                     let currentTotal = 0;
                     if (currentService === 'newservice') {
                         // 새 서비스는 count 기준
@@ -6881,9 +6947,9 @@
                 
                 // 선택된 시간대에 따라 카운트 저장
                 if (selectedTimePeriod === 'morning') {
-                    stations[currentStationIndex].morningCount += inputValue;
+                    stations[currentStationIndex].morningCount += countedValue;
                 } else if (selectedTimePeriod === 'afternoon') {
-                    stations[currentStationIndex].afternoonCount += inputValue;
+                    stations[currentStationIndex].afternoonCount += countedValue;
                     
                     // 오후운행 시작 시 오전운행 완료 플래그 초기화
                     const morningRunCompleted = loadFromLocalStorage('morningRunCompleted');
@@ -6896,17 +6962,20 @@
                     if (!stations[currentStationIndex].nightCount) {
                         stations[currentStationIndex].nightCount = 0;
                     }
-                    stations[currentStationIndex].nightCount += inputValue;
+                    stations[currentStationIndex].nightCount += countedValue;
                 } else if (selectedTimePeriod === 'evening') {
                     // 퇴근운행은 eveningCount 필드 사용 (없으면 생성)
                     if (!stations[currentStationIndex].eveningCount) {
                         stations[currentStationIndex].eveningCount = 0;
                     }
-                    stations[currentStationIndex].eveningCount += inputValue;
+                    stations[currentStationIndex].eveningCount += countedValue;
                 }
                 
                 // 기존 count도 업데이트 (호환성)
-                stations[currentStationIndex].count += inputValue;
+                stations[currentStationIndex].count += countedValue;
+                if (taxiAdd > 0) {
+                    addTaxiOverflow(stations[currentStationIndex], taxiAdd);
+                }
                 
                 currentInput = '';
                 document.getElementById('number-display').textContent = '0';
@@ -7083,6 +7152,7 @@
                     if (station.eveningCount !== undefined) {
                         station.eveningCount = 0;
                     }
+                    clearStationTaxiOverflow(station);
                 });
                 currentStationIndex = getPeriodStartStationIndex();
                 currentInput = '';
@@ -7155,6 +7225,7 @@
                         if (station.eveningCount !== undefined) {
                             station.eveningCount = 0;
                         }
+                        clearStationTaxiOverflow(station);
                     });
                     
                     // 모든 카운트를 0으로 만들고 저장
@@ -7261,6 +7332,7 @@
 
                 if (confirm('직전 정류장의 카운트를 삭제하시겠습니까?')) {
                     const previousIndex = currentStationIndex + 1;
+                    subtractStationTaxiOverflow(stations[previousIndex]);
                     stations[previousIndex].count = 0;
                     stations[previousIndex].morningCount = 0;
                     stations[previousIndex].afternoonCount = 0;
@@ -7295,6 +7367,7 @@
             
             if (confirm('직전 정류장의 카운트를 삭제하시겠습니까?')) {
                 // 직전 정류장의 모든 카운트를 0으로 초기화
+                subtractStationTaxiOverflow(stations[currentStationIndex - 1]);
                 stations[currentStationIndex - 1].count = 0;
                 stations[currentStationIndex - 1].morningCount = 0;
                 stations[currentStationIndex - 1].afternoonCount = 0;
@@ -8500,6 +8573,7 @@
                             station.count = 0;
                             station.morningCount = 0;
                             station.afternoonCount = 0;
+                            clearStationTaxiOverflow(station);
                         });
                         currentStationIndex = 0;
                         currentInput = '';
