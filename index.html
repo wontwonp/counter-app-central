@@ -5135,6 +5135,241 @@
             console.log(`=== 날짜 변경 확인 끝 ===`);
         }
 
+        const SERVICE_SCOPED_KEYS = ['taxiPassengers', 'completedTimePeriods', 'keypadDisabled', 'morningRunCompleted'];
+
+        function emptyCompletedPeriods() {
+            return { morning: false, afternoon: false, night: false, evening: false };
+        }
+
+        function emptyTaxiPassengers() {
+            return { morning: 0, afternoon: 0, evening: 0, night: 0 };
+        }
+
+        function getCountServiceId(service) {
+            const id = service || currentService;
+            if (id === 'kurly') return 'kurly';
+            if (id === 'newservice') return 'newservice';
+            return 'coupang';
+        }
+
+        function scopedStorageKey(key, service) {
+            if (SERVICE_SCOPED_KEYS.indexOf(key) === -1) return key;
+            return getCountServiceId(service) + '_' + key;
+        }
+
+        function routeProgressStorageKey(service) {
+            return getCountServiceId(service) + 'RouteProgress';
+        }
+
+        function stationHasCount(station) {
+            if (!station || typeof station !== 'object') return false;
+            return (station.count || 0) > 0 || (station.morningCount || 0) > 0 || (station.afternoonCount || 0) > 0 || (station.eveningCount || 0) > 0 || (station.nightCount || 0) > 0;
+        }
+
+        function migrateLegacyServiceState() {
+            const legacyTaxi = localStorage.getItem('taxiPassengers');
+            const legacyCompleted = localStorage.getItem('completedTimePeriods');
+            const legacyKeypad = localStorage.getItem('keypadDisabled');
+            const legacyMorning = localStorage.getItem('morningRunCompleted');
+            if (legacyTaxi === null && legacyCompleted === null && legacyKeypad === null && legacyMorning === null) return;
+
+            const daisoStations = JSON.parse(localStorage.getItem('savedStations') || '[]');
+            const kurlyStations = JSON.parse(localStorage.getItem('kurlySavedStations') || '[]');
+            const targets = [];
+            if (daisoStations.some(stationHasCount)) targets.push('newservice');
+            if (kurlyStations.some(stationHasCount)) targets.push('kurly');
+            if (targets.length === 0) targets.push('newservice');
+
+            targets.forEach(service => {
+                if (legacyTaxi !== null && localStorage.getItem(service + '_taxiPassengers') === null) {
+                    localStorage.setItem(service + '_taxiPassengers', legacyTaxi);
+                }
+                if (legacyCompleted !== null && localStorage.getItem(service + '_completedTimePeriods') === null) {
+                    localStorage.setItem(service + '_completedTimePeriods', legacyCompleted);
+                }
+                if (legacyKeypad !== null && localStorage.getItem(service + '_keypadDisabled') === null) {
+                    localStorage.setItem(service + '_keypadDisabled', legacyKeypad);
+                }
+                if (legacyMorning !== null && localStorage.getItem(service + '_morningRunCompleted') === null) {
+                    localStorage.setItem(service + '_morningRunCompleted', legacyMorning);
+                }
+            });
+
+            localStorage.removeItem('taxiPassengers');
+            localStorage.removeItem('completedTimePeriods');
+            localStorage.removeItem('keypadDisabled');
+            localStorage.removeItem('morningRunCompleted');
+        }
+
+        function loadActiveServiceCountState() {
+            try {
+                const savedTaxi = localStorage.getItem(scopedStorageKey('taxiPassengers'));
+                taxiPassengers = savedTaxi ? JSON.parse(savedTaxi) : emptyTaxiPassengers();
+            } catch (error) {
+                taxiPassengers = emptyTaxiPassengers();
+            }
+            try {
+                const savedCompleted = localStorage.getItem(scopedStorageKey('completedTimePeriods'));
+                completedTimePeriods = savedCompleted ? JSON.parse(savedCompleted) : emptyCompletedPeriods();
+            } catch (error) {
+                completedTimePeriods = emptyCompletedPeriods();
+            }
+        }
+
+        function snapshotStationCounts(station) {
+            return {
+                name: station.name,
+                count: station.count || 0,
+                morningCount: station.morningCount || 0,
+                afternoonCount: station.afternoonCount || 0,
+                eveningCount: station.eveningCount || 0,
+                nightCount: station.nightCount || 0,
+                taxiOverflow_morning: station.taxiOverflow_morning || 0,
+                taxiOverflow_afternoon: station.taxiOverflow_afternoon || 0,
+                taxiOverflow_evening: station.taxiOverflow_evening || 0,
+                taxiOverflow_night: station.taxiOverflow_night || 0
+            };
+        }
+
+        function readRouteProgressMap(service) {
+            try {
+                return JSON.parse(localStorage.getItem(routeProgressStorageKey(service)) || '{}') || {};
+            } catch (error) {
+                return {};
+            }
+        }
+
+        function persistCurrentRouteProgress() {
+            if (!routeName || !stations || stations.length === 0) return;
+            if (currentService !== 'kurly' && currentService !== 'newservice' && currentService !== 'coupang') return;
+            const activeRouteName = currentService === 'kurly' ? localStorage.getItem('kurlySavedRouteName') : localStorage.getItem('savedRouteName');
+            if (activeRouteName && activeRouteName !== routeName) return;
+            const svc = getCountServiceId(currentService);
+            const all = readRouteProgressMap(svc);
+            all[routeName] = {
+                stationCount: stations.length,
+                stations: stations.map(snapshotStationCounts),
+                completedTimePeriods: { ...completedTimePeriods },
+                keypadDisabled: localStorage.getItem(scopedStorageKey('keypadDisabled', svc)) === 'true',
+                morningRunCompleted: localStorage.getItem(scopedStorageKey('morningRunCompleted', svc)) === 'true',
+                currentStationIndex: currentStationIndex,
+                taxiPassengers: { ...taxiPassengers }
+            };
+            localStorage.setItem(routeProgressStorageKey(svc), JSON.stringify(all));
+            if (svc === 'kurly') {
+                localStorage.setItem('kurlySavedStations', JSON.stringify(stations));
+            } else if (svc === 'newservice' || svc === 'coupang') {
+                localStorage.setItem('savedStations', JSON.stringify(stations));
+            }
+        }
+
+        function readRouteProgress(name, service) {
+            if (!name) return null;
+            const svc = getCountServiceId(service || currentService);
+            const progress = readRouteProgressMap(svc)[name];
+            if (!progress || !Array.isArray(progress.stations)) return null;
+            return progress;
+        }
+
+        function applySavedStationCounts(station, savedStation) {
+            if (!savedStation || typeof savedStation !== 'object') return station;
+            station.count = savedStation.count || 0;
+            station.morningCount = savedStation.morningCount || 0;
+            station.afternoonCount = savedStation.afternoonCount || 0;
+            station.eveningCount = savedStation.eveningCount || 0;
+            station.nightCount = savedStation.nightCount || 0;
+            station.taxiOverflow_morning = savedStation.taxiOverflow_morning || 0;
+            station.taxiOverflow_afternoon = savedStation.taxiOverflow_afternoon || 0;
+            station.taxiOverflow_evening = savedStation.taxiOverflow_evening || 0;
+            station.taxiOverflow_night = savedStation.taxiOverflow_night || 0;
+            return station;
+        }
+
+        function applyRouteSessionState(progress) {
+            if (progress) {
+                completedTimePeriods = progress.completedTimePeriods || emptyCompletedPeriods();
+                taxiPassengers = progress.taxiPassengers || emptyTaxiPassengers();
+                saveToLocalStorage('completedTimePeriods', JSON.stringify(completedTimePeriods));
+                saveToLocalStorage('taxiPassengers', JSON.stringify(taxiPassengers));
+                saveToLocalStorage('keypadDisabled', progress.keypadDisabled ? 'true' : 'false');
+                saveToLocalStorage('morningRunCompleted', progress.morningRunCompleted ? 'true' : 'false');
+            } else {
+                completedTimePeriods = emptyCompletedPeriods();
+                taxiPassengers = emptyTaxiPassengers();
+                saveToLocalStorage('completedTimePeriods', JSON.stringify(completedTimePeriods));
+                saveToLocalStorage('taxiPassengers', JSON.stringify(taxiPassengers));
+                saveToLocalStorage('keypadDisabled', 'false');
+                saveToLocalStorage('morningRunCompleted', 'false');
+            }
+        }
+
+        function mergeProgressStationsForRoute(routeName, service) {
+            if (!routeName || !stations || stations.length === 0) return false;
+            const svc = getCountServiceId(service);
+            const progress = readRouteProgress(routeName, svc);
+            if (!progress || progress.stationCount !== stations.length || !Array.isArray(progress.stations)) {
+                return false;
+            }
+            stations = stations.map((station, index) => {
+                const merged = { ...station };
+                applySavedStationCounts(merged, progress.stations[index]);
+                return merged;
+            });
+            return true;
+        }
+
+        function restoreRouteCountSession(routeName, service) {
+            const svc = getCountServiceId(service);
+            const progress = readRouteProgress(routeName, svc);
+            if (progress && stations && progress.stationCount === stations.length) {
+                mergeProgressStationsForRoute(routeName, svc);
+                applyRouteSessionState(progress);
+                return true;
+            }
+
+            const storageKey = svc === 'kurly' ? 'kurlySavedStations' : 'savedStations';
+            const savedRouteKey = svc === 'kurly' ? 'kurlySavedRouteName' : 'savedRouteName';
+            const savedRoute = loadFromLocalStorage(savedRouteKey);
+            const savedStations = JSON.parse(loadFromLocalStorage(storageKey) || '[]');
+
+            if (savedRoute === routeName && savedStations.length > 0 && stations && savedStations.length === stations.length) {
+                stations = stations.map((station, index) => {
+                    const merged = { ...station };
+                    applySavedStationCounts(merged, savedStations[index]);
+                    return merged;
+                });
+                if (stations.some(stationHasCount)) {
+                    loadActiveServiceCountState();
+                } else {
+                    applyRouteSessionState(null);
+                }
+                return true;
+            }
+
+            applyRouteSessionState(null);
+            return false;
+        }
+
+        function clearAllRouteProgress() {
+            localStorage.removeItem('kurlyRouteProgress');
+            localStorage.removeItem('newserviceRouteProgress');
+            localStorage.removeItem('coupangRouteProgress');
+        }
+
+        function clearAllServiceCountState() {
+            ['kurly', 'newservice', 'coupang'].forEach(service => {
+                SERVICE_SCOPED_KEYS.forEach(key => {
+                    localStorage.removeItem(service + '_' + key);
+                });
+            });
+            localStorage.removeItem('taxiPassengers');
+            localStorage.removeItem('completedTimePeriods');
+            localStorage.removeItem('keypadDisabled');
+            localStorage.removeItem('morningRunCompleted');
+            completedTimePeriods = emptyCompletedPeriods();
+            taxiPassengers = emptyTaxiPassengers();
+        }
+
         // 완전 초기화 함수 (쿠팡/컬리 공용)
         function completeReset() {
             console.log('=== completeReset 시작 ===');
@@ -5179,9 +5414,8 @@
                     station.count = 0;
                     station.morningCount = 0;
                     station.afternoonCount = 0;
-                    if (station.eveningCount !== undefined) {
-                        station.eveningCount = 0;
-                    }
+                    station.nightCount = 0;
+                    station.eveningCount = 0;
                     clearStationTaxiOverflow(station);
                 });
                 localStorage.setItem('kurlySavedStations', JSON.stringify(kurlySavedStations));
@@ -5193,9 +5427,8 @@
                             station.count = 0;
                             station.morningCount = 0;
                             station.afternoonCount = 0;
-                            if (station.eveningCount !== undefined) {
-                                station.eveningCount = 0;
-                            }
+                            station.nightCount = 0;
+                            station.eveningCount = 0;
                             clearStationTaxiOverflow(station);
                         }
                     });
@@ -5209,9 +5442,8 @@
             saveToLocalStorage('kurlyCurrentStationIndex', '0');
             saveToLocalStorage('currentInput', '');
             saveToLocalStorage('kurlyCurrentInput', '');
-            saveToLocalStorage('completedTimePeriods', JSON.stringify({ morning: false, afternoon: false, night: false, evening: false }));
-            saveToLocalStorage('keypadDisabled', 'false');
-            saveToLocalStorage('morningRunCompleted', 'false');
+            clearAllRouteProgress();
+            clearAllServiceCountState();
             
             // 컬리 도착시간도 초기화
             morningArrivalTime = null;
@@ -5222,8 +5454,7 @@
             localStorage.removeItem('eveningArrivalTime');
             
             // 택시 인원 초기화
-            taxiPassengers = { morning: 0, afternoon: 0, evening: 0, night: 0 };
-            localStorage.removeItem('taxiPassengers');
+            taxiPassengers = emptyTaxiPassengers();
             
             // 키패드 활성화 및 페이지 업데이트 (stations 배열이 있을 때만)
             if (stations && stations.length > 0) {
@@ -5425,29 +5656,12 @@
             console.log('이전 시간대:', selectedTimePeriod);
             console.log('새 시간대:', period);
             console.log('현재 currentStationIndex:', currentStationIndex);
-            // 컬리일 때는 같은 노선이면 카운트를 먼저 복원 (checkDateChangeAndReset 전에)
-            if (currentService === 'kurly' && !document.getElementById('keypad-page').classList.contains('hidden')) {
-                const savedStations = JSON.parse(loadFromLocalStorage('kurlySavedStations') || '[]');
-                const savedRouteName = loadFromLocalStorage('kurlySavedRouteName');
-                const currentRouteName = routeName;
-                
-                if (savedRouteName === currentRouteName && savedStations.length > 0 && savedStations.length === stations.length) {
-                    // 같은 노선이고 저장된 데이터가 있으면 카운트 복원
-                    stations = stations.map((station, index) => {
-                        if (savedStations[index] && typeof savedStations[index] === 'object') {
-                            return {
-                                ...station,
-                                count: savedStations[index].count || station.count,
-                                morningCount: savedStations[index].morningCount || station.morningCount,
-                                afternoonCount: savedStations[index].afternoonCount || station.afternoonCount,
-                                eveningCount: savedStations[index].eveningCount || station.eveningCount
-                            };
-                        }
-                        return station;
-                    });
-                    // 복원된 stations를 localStorage에 다시 저장
-                    saveToLocalStorage('kurlySavedStations', JSON.stringify(stations));
-                }
+            // 카운팅 화면에서 시간대를 바꿀 때 노선별 저장 카운트 복원
+            if (!document.getElementById('keypad-page').classList.contains('hidden') &&
+                (currentService === 'kurly' || currentService === 'newservice' || currentService === 'coupang')) {
+                restoreRouteCountSession(routeName, currentService);
+                const storageKey = currentService === 'kurly' ? 'kurlySavedStations' : 'savedStations';
+                saveToLocalStorage(storageKey, JSON.stringify(stations));
             }
             
             // 컬리일 때는 운행 버튼 변경 시 날짜 변경 확인을 하지 않음 (같은 날이므로)
@@ -5479,31 +5693,13 @@
                 // 시간대 전환 시 키패드 재활성화 및 정류장 인덱스 초기화
                 if (previousPeriod !== period) {
                     // 컬리일 때는 같은 노선이면 카운트 유지
+                    if (currentService === 'kurly' || currentService === 'newservice' || currentService === 'coupang') {
+                        restoreRouteCountSession(routeName, currentService);
+                        const storageKey = currentService === 'kurly' ? 'kurlySavedStations' : 'savedStations';
+                        saveToLocalStorage(storageKey, JSON.stringify(stations));
+                    }
+
                     if (currentService === 'kurly') {
-                        // 저장된 stations 데이터 복원 (같은 노선이면 카운트 유지) - checkDateChangeAndReset 후에도 다시 복원
-                        const savedStations = JSON.parse(loadFromLocalStorage('kurlySavedStations') || '[]');
-                        const savedRouteName = loadFromLocalStorage('kurlySavedRouteName');
-                        const currentRouteName = routeName;
-                        
-                        if (savedRouteName === currentRouteName && savedStations.length > 0 && savedStations.length === stations.length) {
-                            // 같은 노선이고 저장된 데이터가 있으면 카운트 복원
-                            stations = stations.map((station, index) => {
-                                if (savedStations[index] && typeof savedStations[index] === 'object') {
-                                    return {
-                                        ...station,
-                                        count: savedStations[index].count || station.count,
-                                        morningCount: savedStations[index].morningCount || station.morningCount,
-                                        afternoonCount: savedStations[index].afternoonCount || station.afternoonCount,
-                                        nightCount: savedStations[index].nightCount || station.nightCount || 0,
-                                        eveningCount: savedStations[index].eveningCount || station.eveningCount
-                                    };
-                                }
-                                return station;
-                            });
-                            // 복원된 stations를 localStorage에 다시 저장
-                            saveToLocalStorage('kurlySavedStations', JSON.stringify(stations));
-                        }
-                        
                         // 같은 노선이면 카운트는 유지하고, 퇴근을 제외하고는 첫번째 정류장부터 시작
                         if (!isEveningMode) {
                             console.log('selectTimePeriod: currentStationIndex를 0으로 설정');
@@ -5785,6 +5981,7 @@
         // 시작 페이지에서 쿠팡으로 이동
         function goToCoupang() {
             currentService = 'coupang'; // 현재 서비스 설정
+            loadActiveServiceCountState();
             
             // 심야운행 체크박스 표시 (쿠팡일 때만)
             const globalNightServiceLabel = document.getElementById('global-night-service-label');
@@ -5853,6 +6050,7 @@
         // 시작 페이지에서 새 서비스로 이동 (쿠팡과 동일하게 동작)
         function goToNewService() {
             currentService = 'newservice'; // 현재 서비스 설정
+            loadActiveServiceCountState();
             
             // 심야운행 체크박스 숨김 (다이소에서는 사용하지 않음)
             const globalNightServiceLabel = document.getElementById('global-night-service-label');
@@ -5928,6 +6126,7 @@
         // 시작 페이지에서 컬리로 이동
         function goToKurly() {
             currentService = 'kurly'; // 현재 서비스 설정
+            loadActiveServiceCountState();
             
             // 심야운행 체크박스 숨김 (컬리에서는 사용하지 않음)
             const globalNightServiceLabel = document.getElementById('global-night-service-label');
@@ -6364,6 +6563,11 @@
                 // 정류장 개수와 노선이름을 localStorage에 저장
                 localStorage.setItem('savedStationCount', stationCount.toString());
                 localStorage.setItem('savedRouteName', routeName);
+                saveToLocalStorage('savedStations', JSON.stringify(stations));
+                loadActiveServiceCountState();
+                restoreRouteCountSession(routeName, currentService);
+                saveToLocalStorage('savedStations', JSON.stringify(stations));
+                persistCurrentRouteProgress();
                 
                 // 첫 번째 정류장부터 시작하도록 명시적으로 초기화
                 console.log('startCounting: currentStationIndex를 0으로 설정');
@@ -6401,6 +6605,9 @@
                 
                 // 키패드 활성화 상태로 설정 (restoreKeypadState 호출 전에)
                 enableKeypad();
+                if (completedTimePeriods[selectedTimePeriod]) {
+                    disableKeypad();
+                }
                 
                 // 키패드 페이지 업데이트 (currentStationIndex는 이미 0으로 설정됨)
                 updateKeypadPage();
@@ -6845,6 +7052,7 @@
             const field = 'taxiOverflow_' + key;
             station[field] = (station[field] || 0) + amount;
             saveToLocalStorage('taxiPassengers', JSON.stringify(taxiPassengers));
+            persistCurrentRouteProgress();
         }
 
         function subtractStationTaxiOverflow(station) {
@@ -6858,6 +7066,7 @@
                 }
             });
             saveToLocalStorage('taxiPassengers', JSON.stringify(taxiPassengers));
+            persistCurrentRouteProgress();
         }
 
         function clearStationTaxiOverflow(station) {
@@ -7025,6 +7234,7 @@
                 
                 saveToLocalStorage(storageKey, JSON.stringify(stations));
                 saveToLocalStorage(indexKey, currentStationIndex.toString());
+                persistCurrentRouteProgress();
                 
                 // 저장 후 확인
                 const savedData = JSON.parse(loadFromLocalStorage(storageKey) || '[]');
@@ -7102,6 +7312,7 @@
             // 키패드 비활성화 상태 저장
             saveToLocalStorage('keypadDisabled', 'true');     
             saveToLocalStorage('completedTimePeriods', JSON.stringify(completedTimePeriods));
+            persistCurrentRouteProgress();
         }
 
         // 키패드 활성화 함수
@@ -7143,6 +7354,7 @@
                     station.count = 0;
                     station.morningCount = 0;
                     station.afternoonCount = 0;
+                    station.nightCount = 0;
                     if (station.eveningCount !== undefined) {
                         station.eveningCount = 0;
                     }
@@ -7152,13 +7364,12 @@
                 currentInput = '';
                 
                 // 완료 상태 초기화
-                completedTimePeriods = { morning: false, afternoon: false, night: false, evening: false };
-                
-                // 택시 인원 초기화 (쿠팡/컬리/새 서비스일 때)
-                if (currentService === 'coupang' || currentService === 'kurly' || currentService === 'newservice') {
-                    taxiPassengers = { morning: 0, afternoon: 0, evening: 0, night: 0 };
-                    localStorage.removeItem('taxiPassengers');
-                }
+                completedTimePeriods = emptyCompletedPeriods();
+                taxiPassengers = emptyTaxiPassengers();
+                saveToLocalStorage('completedTimePeriods', JSON.stringify(completedTimePeriods));
+                saveToLocalStorage('taxiPassengers', JSON.stringify(taxiPassengers));
+                saveToLocalStorage('keypadDisabled', 'false');
+                saveToLocalStorage('morningRunCompleted', 'false');
                 
                 // 도착시간 초기화 (각 시간대별)
                 morningArrivalTime = null;
@@ -7201,6 +7412,7 @@
                 const indexKey = currentService === 'kurly' ? 'kurlyCurrentStationIndex' : 'currentStationIndex';
                 localStorage.setItem(storageKey, JSON.stringify(stations));
                 saveToLocalStorage(indexKey, currentStationIndex.toString());
+                persistCurrentRouteProgress();
                 
                 console.log('수동 초기화: 오전/오후 모든 카운팅이 초기화되었습니다.');
             }
@@ -7251,6 +7463,7 @@
                     saveToLocalStorage('taxiPassengers', JSON.stringify(taxiPassengers));
                     saveToLocalStorage('keypadDisabled', 'false');
                     saveToLocalStorage('morningRunCompleted', 'false');
+                    persistCurrentRouteProgress();
                     
                     // 키패드 활성화
                     enableKeypad();
@@ -7338,6 +7551,7 @@
                     const indexKey = currentService === 'kurly' ? 'kurlyCurrentStationIndex' : 'currentStationIndex';
                     saveToLocalStorage(storageKey, JSON.stringify(stations));
                     saveToLocalStorage(indexKey, currentStationIndex.toString());
+                    persistCurrentRouteProgress();
 
                     updateKeypadPage();
 
@@ -7365,13 +7579,18 @@
                 stations[currentStationIndex - 1].count = 0;
                 stations[currentStationIndex - 1].morningCount = 0;
                 stations[currentStationIndex - 1].afternoonCount = 0;
+                stations[currentStationIndex - 1].eveningCount = 0;
+                stations[currentStationIndex - 1].nightCount = 0;
                 
                 // 현재 정류장을 직전 정류장으로 이동
                 currentStationIndex--;
                 
                 // localStorage에 저장
-                saveToLocalStorage('savedStations', JSON.stringify(stations));
-                saveToLocalStorage('currentStationIndex', currentStationIndex.toString());
+                const deleteStorageKey = currentService === 'kurly' ? 'kurlySavedStations' : 'savedStations';
+                const deleteIndexKey = currentService === 'kurly' ? 'kurlyCurrentStationIndex' : 'currentStationIndex';
+                saveToLocalStorage(deleteStorageKey, JSON.stringify(stations));
+                saveToLocalStorage(deleteIndexKey, currentStationIndex.toString());
+                persistCurrentRouteProgress();
                 
                 // 키패드 페이지 업데이트
                 updateKeypadPage();
@@ -7521,6 +7740,7 @@
             
             // localStorage에 저장
             saveToLocalStorage('taxiPassengers', JSON.stringify(taxiPassengers));
+            persistCurrentRouteProgress();
             
             updateTaxiPassengerDisplay();
             closeTaxiKeypadModal();
@@ -7617,11 +7837,7 @@
                 eveningArrivalTime = JSON.parse(savedEveningArrivalTime);
             }
             
-            // 택시 인원 복원
-            const savedTaxiPassengers = loadFromLocalStorage('taxiPassengers');
-            if (savedTaxiPassengers) {
-                taxiPassengers = JSON.parse(savedTaxiPassengers);
-            }
+            // 택시/완료 상태는 서비스 진입 시 loadActiveServiceCountState()에서 복원
         }
 
         // 저장된 정류장 정보 불러오기 (자동 이동 없이 데이터만 로드)
@@ -7763,6 +7979,11 @@
                         departureTime: departureTime
                     };
                 });
+
+                loadActiveServiceCountState();
+                restoreRouteCountSession(routeName, currentService);
+                saveToLocalStorage('savedStations', JSON.stringify(stations));
+                persistCurrentRouteProgress();
                 
                 // 카운팅 상태 복원 (저장된 상태가 있으면 복원, 없으면 초기화)
                 const savedCurrentStationIndex = loadFromLocalStorage('currentStationIndex');
@@ -7796,6 +8017,9 @@
                 
                 // 키패드 활성화 상태로 설정
                 enableKeypad();
+                if (completedTimePeriods[selectedTimePeriod]) {
+                    disableKeypad();
+                }
                 
                 // 현재 시간에 따른 자동 시간대 선택
                 const previousTimePeriod = loadFromLocalStorage('selectedTimePeriod');
@@ -7854,6 +8078,9 @@
                 
                 updateKeypadPage();
                 restoreKeypadState();
+                if (completedTimePeriods[selectedTimePeriod]) {
+                    disableKeypad();
+                }
             }
         }
 
@@ -8630,32 +8857,11 @@
                 const lastResetDate = localStorage.getItem('lastResetDate');
                 
                 if (lastResetDate !== today) {
-                    if (stations && stations.length > 0) {
-                        // 모든 카운트 초기화
-                        stations.forEach(station => {
-                            station.count = 0;
-                            station.morningCount = 0;
-                            station.afternoonCount = 0;
-                            clearStationTaxiOverflow(station);
-                        });
-                        currentStationIndex = 0;
-                        currentInput = '';
-                        
-                        // 완료 상태 초기화
-                        completedTimePeriods = { morning: false, afternoon: false, night: false };
-                        
-                        enableKeypad();
-                        updateKeypadPage();
-                        localStorage.setItem('savedStations', JSON.stringify(stations));
-                        saveToLocalStorage('currentStationIndex', '0');
-                        
-                        // 오늘 초기화했다고 기록
-                        localStorage.setItem('lastResetDate', today);
-                        
-                        // 사용자에게 알림 표시
-                        alert('자정이 되었습니다. 모든 카운트가 자동으로 초기화되었습니다.');
-                        console.log('자정 자동 초기화: 모든 카운팅이 초기화되었습니다.');
-                    }
+                    completeReset();
+                    localStorage.setItem('lastResetDate', today);
+                    localStorage.setItem('showSelectionPageAfterReset', 'true');
+                    alert('자정이 되었습니다. 모든 카운트가 자동으로 초기화되었습니다.');
+                    console.log('자정 자동 초기화: 모든 카운팅이 초기화되었습니다.');
                 }
             }
         }
@@ -8664,7 +8870,7 @@
         function restoreKeypadState() {
             console.log('=== restoreKeypadState() 호출 ===');
             console.log('호출 스택:', new Error().stack);
-            const keypadDisabled = localStorage.getItem('keypadDisabled');
+            const keypadDisabled = localStorage.getItem(scopedStorageKey('keypadDisabled'));
             if (keypadDisabled === 'true') {
                 // 키패드가 비활성화된 상태였다면, 현재 시간대에 따라 재활성화 여부 결정
                 const now = new Date();
@@ -8767,6 +8973,7 @@
                 selectionPage.style.display = 'flex';
             }
             
+            migrateLegacyServiceState();
             loadTheme();
             loadSavedStations();
             loadSavedTimePeriod();
@@ -8804,7 +9011,7 @@
         // localStorage 저장 함수 (오류 처리 포함)
         function saveToLocalStorage(key, value) {
             try {
-                localStorage.setItem(key, value);
+                localStorage.setItem(scopedStorageKey(key), value);
                 console.log(`저장 성공: ${key}`);
                 return true;
             } catch (error) {
@@ -8869,7 +9076,7 @@
         // localStorage 불러오기 함수 (오류 처리 포함)
         function loadFromLocalStorage(key, defaultValue = null) {
             try {
-                const value = localStorage.getItem(key);
+                const value = localStorage.getItem(scopedStorageKey(key));
                 console.log(`불러오기 성공: ${key}`, value);
                 return value;
             } catch (error) {
@@ -8979,6 +9186,7 @@
         // 저장된 노선 불러오기 함수
         function loadRoute(routeData) {
             if (confirm(`"${routeData.name}" 노선을 불러오시겠습니까?`)) {
+                persistCurrentRouteProgress();
                 routeName = routeData.name;
                 loadedRouteOriginalName = routeData.name;
                 stationCount = routeData.stationCount;
@@ -8988,6 +9196,7 @@
                 // 저장된 정류장 데이터 확인 (같은 노선이면 카운트 유지)
                 const savedStations = JSON.parse(loadFromLocalStorage('savedStations') || '[]');
                 const savedRouteName = loadFromLocalStorage('savedRouteName');
+                const savedProgress = readRouteProgress(routeName, currentService);
                 
                 // 정류장 데이터 복원 (저장된 카운트가 있으면 유지)
                 stations = routeData.stations.map((station, index) => {
@@ -8997,7 +9206,13 @@
                     let savedAfternoonCount = 0;
                     let savedNightCount = 0;
                     
-                    if (savedRouteName === routeName && savedStations.length > 0 && savedStations[index]) {
+                    const progressStation = savedProgress && savedProgress.stationCount === routeData.stations.length ? savedProgress.stations[index] : null;
+                    if (progressStation) {
+                        savedCount = progressStation.count || 0;
+                        savedMorningCount = progressStation.morningCount || 0;
+                        savedAfternoonCount = progressStation.afternoonCount || 0;
+                        savedNightCount = progressStation.nightCount || 0;
+                    } else if (savedRouteName === routeName && savedStations.length > 0 && savedStations[index]) {
                         const savedStation = savedStations[index];
                         if (typeof savedStation === 'object') {
                             savedCount = savedStation.count || 0;
@@ -9051,6 +9266,10 @@
                         morningCount: savedMorningCount, // 저장된 오전 카운트 유지
                         afternoonCount: savedAfternoonCount, // 저장된 오후 카운트 유지
                         nightCount: savedNightCount, // 저장된 심야 카운트 유지
+                        taxiOverflow_morning: progressStation ? (progressStation.taxiOverflow_morning || 0) : 0,
+                        taxiOverflow_afternoon: progressStation ? (progressStation.taxiOverflow_afternoon || 0) : 0,
+                        taxiOverflow_evening: progressStation ? (progressStation.taxiOverflow_evening || 0) : 0,
+                        taxiOverflow_night: progressStation ? (progressStation.taxiOverflow_night || 0) : 0,
                         departureTime: departureTime
                     };
                 });
@@ -9077,12 +9296,18 @@
                 saveToLocalStorage('currentStationIndex', '0');
                 saveToLocalStorage('currentInput', '');
                 
-                // 완료 상태 초기화 (노선을 불러올 때는 완료 상태를 초기화하여 새로 운행할 수 있도록)
-                completedTimePeriods = { morning: false, afternoon: false, night: false, evening: false };
-                saveToLocalStorage('completedTimePeriods', JSON.stringify(completedTimePeriods));
-                saveToLocalStorage('morningRunCompleted', 'false');
-                saveToLocalStorage('keypadDisabled', 'false');
-                console.log('노선 불러오기: 완료 상태 초기화');
+                // 같은 노선을 다시 불러오면 완료 상태와 택시 인원을 유지한다
+                const restoredProgress = savedProgress && savedProgress.stationCount === stations.length ? savedProgress : null;
+                const legacySameRoute = !restoredProgress && savedRouteName === routeName && stations.some(stationHasCount);
+                if (restoredProgress) {
+                    applyRouteSessionState(restoredProgress);
+                } else if (!legacySameRoute) {
+                    applyRouteSessionState(null);
+                } else {
+                    loadActiveServiceCountState();
+                }
+                persistCurrentRouteProgress();
+                console.log('노선 불러오기: 완료 상태 복원');
                 
                 // 입력 필드 업데이트
                 document.getElementById('route-name').value = routeName;
@@ -9454,26 +9679,8 @@
                 // 도착시간 복원 (가장 먼저 실행)
                 loadArrivalTimes();
                 
-                // 저장된 정류장 데이터 확인 및 복원 (카운트 유지)
-                const savedStations = JSON.parse(loadFromLocalStorage('kurlySavedStations') || '[]');
-                const savedStationCount = loadFromLocalStorage('kurlySavedStationCount');
-                const savedRouteName = loadFromLocalStorage('kurlySavedRouteName');
-                
-                // 같은 노선이고 저장된 데이터가 있으면 카운트 복원
-                if (savedRouteName === routeName && savedStations.length > 0 && savedStationCount == stationCount) {
-                    stations = stations.map((station, index) => {
-                        if (savedStations[index] && typeof savedStations[index] === 'object') {
-                            return {
-                                ...station,
-                                count: savedStations[index].count || station.count,
-                                morningCount: savedStations[index].morningCount || station.morningCount,
-                                afternoonCount: savedStations[index].afternoonCount || station.afternoonCount,
-                                eveningCount: savedStations[index].eveningCount || station.eveningCount
-                            };
-                        }
-                        return station;
-                    });
-                }
+                loadActiveServiceCountState();
+                restoreRouteCountSession(routeName, 'kurly');
                 
                 // 도착시간 버튼 인라인 스타일 초기화 (쿠팡에서 설정한 스타일 제거)
                 const arrivalTimeRow = document.getElementById('arrival-time-row');
@@ -9492,26 +9699,7 @@
                 localStorage.setItem('kurlySavedStationCount', stationCount.toString());
                 localStorage.setItem('kurlySavedRouteName', routeName);
                 localStorage.setItem('kurlySavedStations', JSON.stringify(stations));
-                
-                // 같은 노선인지 확인 (위에서 이미 savedRouteName을 선언했으므로 재사용)
-                const isSameRoute = (savedRouteName === routeName);
-                
-                // 다른 노선일 때만 완료 상태 초기화 (같은 노선이면 유지)
-                if (!isSameRoute) {
-                    completedTimePeriods = { morning: false, afternoon: false, night: false, evening: false };
-                    saveToLocalStorage('completedTimePeriods', JSON.stringify(completedTimePeriods));
-                    saveToLocalStorage('keypadDisabled', 'false');
-                } else {
-                    // 같은 노선이면 저장된 완료 상태 복원
-                    const savedCompletedTimePeriods = loadFromLocalStorage('completedTimePeriods');
-                    if (savedCompletedTimePeriods) {
-                        try {
-                            completedTimePeriods = JSON.parse(savedCompletedTimePeriods);
-                        } catch (e) {
-                            completedTimePeriods = { morning: false, afternoon: false, night: false, evening: false };
-                        }
-                    }
-                }
+                persistCurrentRouteProgress();
                 
                 // 카운팅 시작 시 정방향은 첫 정류장, 퇴근운행은 마지막 정류장부터 시작
                 console.log('=== startKurlyCounting() 호출 ===');
@@ -9524,6 +9712,9 @@
                 
                 // 키패드 활성화 (restoreKeypadState 호출 전에)
                 enableKeypad();
+                if (completedTimePeriods[selectedTimePeriod]) {
+                    disableKeypad();
+                }
                 
                 console.log(`컬리 카운팅 시작: 정류장 ${currentStationIndex + 1}/${stations.length}부터 시작`);
                 
@@ -9744,6 +9935,10 @@
                 return;
             }
             
+            // 다른 노선으로 바꾸기 전에 현재 노선 카운트를 따로 저장한다
+            persistCurrentRouteProgress();
+            const previousKurlyRouteName = loadFromLocalStorage('kurlySavedRouteName');
+
             // 컬리 데이터 복원
             stationCount = route.stationCount;
             routeName = loadedRouteName;
@@ -9756,7 +9951,8 @@
             
             // 저장된 정류장 데이터 확인 (같은 노선이면 카운트 유지)
             const kurlySavedStations = JSON.parse(loadFromLocalStorage('kurlySavedStations') || '[]');
-            const kurlySavedRouteName = loadFromLocalStorage('kurlySavedRouteName');
+            const kurlySavedRouteName = previousKurlyRouteName;
+            const savedProgress = readRouteProgress(loadedRouteName, 'kurly');
             
             stations = Array.from({ length: stationCount }, (_, index) => {
                 const savedStation = route.stations[index] || {};
@@ -9785,7 +9981,13 @@
                 let savedAfternoonCount = 0;
                 let savedEveningCount = 0;
                 
-                if (kurlySavedRouteName === loadedRouteName && kurlySavedStations.length > 0 && kurlySavedStations[index]) {
+                const progressStation = savedProgress && savedProgress.stationCount === stationCount ? savedProgress.stations[index] : null;
+                if (progressStation) {
+                    savedCount = progressStation.count || 0;
+                    savedMorningCount = progressStation.morningCount || 0;
+                    savedAfternoonCount = progressStation.afternoonCount || 0;
+                    savedEveningCount = progressStation.eveningCount || 0;
+                } else if (kurlySavedRouteName === loadedRouteName && kurlySavedStations.length > 0 && kurlySavedStations[index]) {
                     const savedStationData = kurlySavedStations[index];
                     if (typeof savedStationData === 'object') {
                         savedCount = savedStationData.count || 0;
@@ -9802,6 +10004,10 @@
                     morningCount: savedMorningCount, // 저장된 오전 카운트 유지
                     afternoonCount: savedAfternoonCount, // 저장된 오후 카운트 유지
                     eveningCount: savedEveningCount, // 저장된 퇴근 카운트 유지
+                    taxiOverflow_morning: progressStation ? (progressStation.taxiOverflow_morning || 0) : 0,
+                    taxiOverflow_afternoon: progressStation ? (progressStation.taxiOverflow_afternoon || 0) : 0,
+                    taxiOverflow_evening: progressStation ? (progressStation.taxiOverflow_evening || 0) : 0,
+                    taxiOverflow_night: progressStation ? (progressStation.taxiOverflow_night || 0) : 0,
                     departureTime: departureTime
                 };
             });
@@ -9815,37 +10021,24 @@
             localStorage.setItem('kurlySavedRouteName', loadedRouteName);
             localStorage.setItem('kurlySavedDepartureTimes', JSON.stringify(stationDepartureTimes));
             
-            // 같은 노선인지 확인 (이전에 저장된 노선 이름과 비교)
-            const previousSavedRouteName = loadFromLocalStorage('kurlySavedRouteName');
-            const isSameRoute = (previousSavedRouteName === loadedRouteName);
-            
-            // 다른 노선일 때만 완료 상태 초기화 (같은 노선이면 유지)
-            if (!isSameRoute) {
-                completedTimePeriods = { morning: false, afternoon: false, night: false, evening: false };
-                saveToLocalStorage('completedTimePeriods', JSON.stringify(completedTimePeriods));
-                saveToLocalStorage('keypadDisabled', 'false');
-                saveToLocalStorage('morningRunCompleted', 'false'); // 오전운행 완료 플래그도 초기화
-                // 다른 노선이면 카운트도 초기화되므로 currentStationIndex도 0으로
-                currentStationIndex = 0;
-                currentInput = '';
-                saveToLocalStorage('kurlyCurrentStationIndex', '0');
-                saveToLocalStorage('kurlyCurrentInput', '');
+            // 같은 노선인지 확인 (이름을 바꾸기 전에 읽어 둔 이전 노선과 비교)
+            const isSameRoute = (previousKurlyRouteName === loadedRouteName);
+            const restoredProgress = savedProgress && savedProgress.stationCount === stations.length ? savedProgress : null;
+            const legacySameRoute = !restoredProgress && isSameRoute && stations.some(stationHasCount);
+
+            if (restoredProgress) {
+                applyRouteSessionState(restoredProgress);
+            } else if (!legacySameRoute) {
+                applyRouteSessionState(null);
             } else {
-                // 같은 노선이면 저장된 완료 상태 복원
-                const savedCompletedTimePeriods = loadFromLocalStorage('completedTimePeriods');
-                if (savedCompletedTimePeriods) {
-                    try {
-                        completedTimePeriods = JSON.parse(savedCompletedTimePeriods);
-                    } catch (e) {
-                        completedTimePeriods = { morning: false, afternoon: false, night: false, evening: false };
-                    }
-                }
-                // 같은 노선이면 currentStationIndex는 복원하지 않음 (운행 버튼 변경 시 첫번째 정류장부터 시작)
-                currentStationIndex = 0;
-                currentInput = '';
-                saveToLocalStorage('kurlyCurrentStationIndex', '0');
-                saveToLocalStorage('kurlyCurrentInput', '');
+                loadActiveServiceCountState();
             }
+
+            currentStationIndex = 0;
+            currentInput = '';
+            saveToLocalStorage('kurlyCurrentStationIndex', '0');
+            saveToLocalStorage('kurlyCurrentInput', '');
+            persistCurrentRouteProgress();
             // 도착시간은 항상 유지 (초기화하지 않음)
             
             // 정류장 이름 입력 페이지로 이동
@@ -9951,6 +10144,7 @@
                     const savedCount = typeof savedStation === 'object' ? (savedStation?.count || 0) : 0;
                     const savedMorningCount = typeof savedStation === 'object' ? (savedStation?.morningCount || 0) : 0;
                     const savedAfternoonCount = typeof savedStation === 'object' ? (savedStation?.afternoonCount || 0) : 0;
+                    const savedEveningCount = typeof savedStation === 'object' ? (savedStation?.eveningCount || 0) : 0;
                     
                     // 기존 데이터 호환성 처리
                     let departureTime = savedDepartureTimes[index] || savedStation?.departureTime || {
@@ -9981,12 +10175,18 @@
                         count: savedCount,
                         morningCount: savedMorningCount,
                         afternoonCount: savedAfternoonCount,
+                        eveningCount: savedEveningCount,
                         departureTime: departureTime
                     };
                 });
                 
                 stationNames = stations.map(s => s.name);
                 stationDepartureTimes = stations.map(s => s.departureTime);
+
+                loadActiveServiceCountState();
+                restoreRouteCountSession(routeName, 'kurly');
+                saveToLocalStorage('kurlySavedStations', JSON.stringify(stations));
+                persistCurrentRouteProgress();
                 
                 const savedCurrentStationIndex = loadFromLocalStorage('kurlyCurrentStationIndex');
                 if (savedCurrentStationIndex !== null && savedCurrentStationIndex !== '') {
@@ -9999,38 +10199,9 @@
                 const savedCurrentInput = loadFromLocalStorage('kurlyCurrentInput');
                 currentInput = savedCurrentInput || '';
                 
-                // 완료 상태 확인 및 초기화 (모든 카운트가 0이면 완료 상태도 초기화)
-                const allCountsZero = stations.every(station => 
-                    (station.morningCount || 0) === 0 && 
-                    (station.afternoonCount || 0) === 0 && 
-                    (station.eveningCount || 0) === 0
-                );
-                
-                if (allCountsZero) {
-                    // 모든 카운트가 0이면 완료 상태 초기화
-                    completedTimePeriods = { morning: false, afternoon: false, night: false, evening: false };
-                    saveToLocalStorage('completedTimePeriods', JSON.stringify(completedTimePeriods));
-                    saveToLocalStorage('keypadDisabled', 'false');
-                    // 키패드 활성화
-                    enableKeypad();
-                } else {
-                    // 카운트가 있으면 저장된 완료 상태 확인
-                    const savedCompletedTimePeriods = loadFromLocalStorage('completedTimePeriods');
-                    if (savedCompletedTimePeriods) {
-                        try {
-                            completedTimePeriods = JSON.parse(savedCompletedTimePeriods);
-                        } catch (e) {
-                            completedTimePeriods = { morning: false, afternoon: false, night: false, evening: false };
-                        }
-                    }
-                    
-                    // 키패드 비활성화 상태 확인
-                    const savedKeypadDisabled = loadFromLocalStorage('keypadDisabled');
-                    if (savedKeypadDisabled === 'true') {
-                        disableKeypad();
-                    } else {
-                        enableKeypad();
-                    }
+                enableKeypad();
+                if (completedTimePeriods[selectedTimePeriod]) {
+                    disableKeypad();
                 }
                 
                 updateKeypadPage();
