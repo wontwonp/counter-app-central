@@ -6554,17 +6554,14 @@
         function updateKeypadPage() {
             // 선택된 시간대에 따른 총 카운트 계산
             let totalCount = 0;
-            if (currentService === 'newservice') {
-                // 새 서비스는 count 기준
-                totalCount = stations.reduce((sum, station) => sum + (station.count || 0), 0);
-            } else if (selectedTimePeriod === 'morning') {
-                totalCount = stations.reduce((sum, station) => sum + (station.morningCount || 0), 0);
-            } else if (selectedTimePeriod === 'afternoon') {
+            if (selectedTimePeriod === 'afternoon') {
                 totalCount = stations.reduce((sum, station) => sum + (station.afternoonCount || 0), 0);
             } else if (selectedTimePeriod === 'night') {
                 totalCount = stations.reduce((sum, station) => sum + (station.nightCount || 0), 0);
             } else if (selectedTimePeriod === 'evening') {
                 totalCount = stations.reduce((sum, station) => sum + (station.eveningCount || 0), 0);
+            } else {
+                totalCount = stations.reduce((sum, station) => sum + (station.morningCount || 0), 0);
             }
             
             // stations 배열이 비어있거나 currentStationIndex가 유효하지 않은 경우 체크
@@ -6822,9 +6819,6 @@
         }
 
         function getCurrentBusTotal() {
-            if (currentService === 'newservice') {
-                return stations.reduce((sum, station) => sum + (station.count || 0), 0);
-            }
             if (selectedTimePeriod === 'afternoon') {
                 return stations.reduce((sum, station) => sum + (station.afternoonCount || 0), 0);
             }
@@ -6838,7 +6832,6 @@
         }
 
         function getCurrentTaxiKey() {
-            if (currentService === 'newservice') return 'morning';
             if (selectedTimePeriod === 'afternoon' || selectedTimePeriod === 'evening' || selectedTimePeriod === 'night') {
                 return selectedTimePeriod;
             }
@@ -7576,17 +7569,14 @@
             const taxiCountDisplay = document.getElementById('taxi-count-display');
             if (taxiCountDisplay) {
                 let currentTaxiCount = 0;
-                if (currentService === 'newservice') {
-                    // 새 서비스는 morning에 저장 (시간대 구분 없음)
-                    currentTaxiCount = taxiPassengers.morning || 0;
-                } else if (selectedTimePeriod === 'morning') {
-                    currentTaxiCount = taxiPassengers.morning;
-                } else if (selectedTimePeriod === 'afternoon') {
-                    currentTaxiCount = taxiPassengers.afternoon;
+                if (selectedTimePeriod === 'afternoon') {
+                    currentTaxiCount = taxiPassengers.afternoon || 0;
                 } else if (selectedTimePeriod === 'evening') {
                     currentTaxiCount = taxiPassengers.evening || 0;
                 } else if (selectedTimePeriod === 'night') {
                     currentTaxiCount = taxiPassengers.night || 0;
+                } else {
+                    currentTaxiCount = taxiPassengers.morning || 0;
                 }
                 taxiCountDisplay.textContent = currentTaxiCount;
             }
@@ -8426,9 +8416,14 @@
                 let taxiTextParts = [];
                 
                 if (isNewService) {
-                    // 새 서비스는 시간대 구분 없이 표시 (morning에 저장됨)
                     if (taxiPassengers.morning > 0) {
-                        taxiTextParts.push(`택시인원 ${taxiPassengers.morning}명`);
+                        taxiTextParts.push(`오전택시인원 ${taxiPassengers.morning}명`);
+                    }
+                    if (taxiPassengers.afternoon > 0) {
+                        taxiTextParts.push(`오후택시인원 ${taxiPassengers.afternoon}명`);
+                    }
+                    if (taxiPassengers.night > 0) {
+                        taxiTextParts.push(`심야택시인원 ${taxiPassengers.night}명`);
                     }
                 } else if (isKurly) {
                     // 컬리는 오전/오후/심야/퇴근 모두 표시 (0보다 큰 경우만)
