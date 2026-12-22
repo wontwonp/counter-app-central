@@ -3626,7 +3626,6 @@
             // 왼쪽 상단 관리자 트리거 설정
             setupAdminTrigger();
             setupCharterMenuTrigger();
-            applyCharterMenuVisibility();
             startCentralRouteSync();
             if (auth) {
                 auth.onAuthStateChanged(() => {
@@ -3645,15 +3644,19 @@
         // 왼쪽 상단 클릭 감지 설정
         let charterMenuClickCount = 0;
         let charterMenuClickTimer = null;
+        let charterMenuRevealed = false;
 
         function applyCharterMenuVisibility() {
             const wrap = document.getElementById('charter-menu-wrap');
-            if (wrap && localStorage.getItem('charterMenuUnlocked') === 'true') {
-                wrap.style.display = 'block';
+            if (wrap) {
+                wrap.style.display = charterMenuRevealed ? 'block' : 'none';
             }
         }
 
         function setupCharterMenuTrigger() {
+            localStorage.removeItem('charterMenuUnlocked');
+            charterMenuRevealed = false;
+            applyCharterMenuVisibility();
             const area = document.getElementById('charter-trigger-area');
             if (!area) return;
             area.addEventListener('click', function() {
@@ -3667,7 +3670,7 @@
                 if (charterMenuClickCount >= 5) {
                     charterMenuClickCount = 0;
                     clearTimeout(charterMenuClickTimer);
-                    localStorage.setItem('charterMenuUnlocked', 'true');
+                    charterMenuRevealed = !charterMenuRevealed;
                     applyCharterMenuVisibility();
                 }
             });
