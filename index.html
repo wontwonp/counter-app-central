@@ -10135,13 +10135,14 @@
             const bodyFontSize = 24;
             const tableY = 20;
             const rowCount = 2 + stations.length;
-            canvas.width = 1200;
+            const colWidths = [620, 200];
+            const tableWidth = colWidths[0] + colWidths[1];
+            canvas.width = tableWidth + 40;
             canvas.height = tableY + rowCount * rowHeight + 24;
             ctx.fillStyle = '#ffffff';
             ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-            const colWidths = [480, 180, 180];
-            const headers = ['정류장', '예정', '도착'];
+            const headers = ['정류장', '도착'];
             let x = 20;
             ctx.strokeStyle = '#333';
             ctx.lineWidth = 1;
@@ -10160,17 +10161,13 @@
             ctx.font = `${bodyFontSize}px Arial`;
             stations.forEach((s, idx) => {
                 const y = headerY + (idx + 1) * rowHeight;
-                const sched = getCharterSchedule(s);
                 const arr = s.arrivalTime ? formatCharterClockTime(s.arrivalTime.hour, s.arrivalTime.minute) : '-';
-                const cells = [
-                    `${idx + 1}. ${s.name}`,
-                    formatCharterClockTime(sched.hour, sched.minute),
-                    arr
-                ];
+                const cells = [`${idx + 1}. ${s.name}`, arr];
                 x = 20;
                 cells.forEach((text, i) => {
                     ctx.strokeRect(x, y, colWidths[i], rowHeight);
-                    ctx.fillText(text.length > 22 ? text.slice(0, 20) + '…' : text, x + 8, y + 30);
+                    const display = text.length > 28 ? text.slice(0, 26) + '…' : text;
+                    ctx.fillText(display, x + 8, y + 30);
                     x += colWidths[i];
                 });
             });
