@@ -1762,6 +1762,74 @@
             background: transparent;
         }
 
+        .charter-trigger-area {
+            position: fixed;
+            top: 0;
+            right: 0;
+            width: 100px;
+            height: 100px;
+            z-index: 999;
+            cursor: pointer;
+            background: transparent;
+        }
+
+        .selection-btn.charter-btn {
+            background: linear-gradient(135deg, #1565C0 0%, #0D47A1 100%);
+            justify-content: center;
+            min-height: 72px;
+        }
+
+        .charter-arrival-btn {
+            width: 90%;
+            max-width: 360px;
+            margin: 16px auto;
+            display: block;
+            padding: 22px 20px;
+            font-size: 1.5rem;
+            font-weight: bold;
+            border: none;
+            border-radius: 14px;
+            color: white;
+            cursor: pointer;
+            background: linear-gradient(135deg, #43A047 0%, #2E7D32 100%);
+            box-shadow: 0 6px 18px rgba(46, 125, 50, 0.35);
+        }
+
+        .charter-arrival-btn:disabled {
+            opacity: 0.55;
+            cursor: not-allowed;
+        }
+
+        .charter-planned-arrival {
+            color: #fff;
+            font-size: 1.2rem;
+            text-align: center;
+            margin: 10px 0;
+        }
+
+        .charter-summary-list {
+            max-height: 220px;
+            overflow-y: auto;
+            margin: 12px auto;
+            width: 92%;
+            max-width: 400px;
+            text-align: left;
+            background: rgba(0, 0, 0, 0.25);
+            border-radius: 10px;
+            padding: 10px 12px;
+        }
+
+        .charter-summary-row {
+            color: #fff;
+            font-size: 0.95rem;
+            padding: 6px 0;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+        }
+
+        .charter-summary-row:last-child {
+            border-bottom: none;
+        }
+
         /* 비밀번호 입력 모달 */
         .password-modal {
             display: none !important;
@@ -2771,6 +2839,7 @@
 <body class="dark-mode">
     <!-- 왼쪽 상단 관리자 트리거 영역 -->
     <div class="admin-trigger-area" id="admin-trigger-area"></div>
+    <div class="charter-trigger-area" id="charter-trigger-area" title=""></div>
     
     <!-- 비밀번호 입력 모달 -->
     <div class="password-modal" id="password-modal">
@@ -2848,6 +2917,11 @@
                     <button class="selection-btn newservice-btn" onclick="goToNewService()">
                         <img src="icons/daiso.svg" alt="Daiso">
                     </button>
+                    <div id="charter-menu-wrap" style="display: none; width: 100%; max-width: 400px;">
+                        <button type="button" class="selection-btn charter-btn" onclick="goToCharter()">
+                            <span style="font-size: 1.75rem; font-weight: bold; color: #fff;">전세</span>
+                        </button>
+                    </div>
                 </div>
             </div>
         </div>
@@ -2921,6 +2995,73 @@
                     <button id="kurly-save-route" class="save-btn" onclick="saveKurlyRoute()" disabled><span class="button-text-top">노선</span><span class="button-text-bottom">저장</span></button>
                     <button onclick="resetKurlySetup()" class="reset-btn"><span class="button-text-top">처음</span><span class="button-text-bottom">으로</span></button>
                 </div>
+            </div>
+        </div>
+
+        <!-- 전세 정류장 개수 입력 -->
+        <div id="charter-station-count-page" class="hidden">
+            <div class="station-count-input" style="margin-bottom: 20px;">
+                <h2>저장된 전세 노선</h2>
+                <div id="charter-saved-routes-container">
+                    <p style="color: #999; text-align: center; margin: 10px 0;">저장된 노선이 없습니다.</p>
+                </div>
+            </div>
+            <div class="station-count-input route-create-form">
+                <h2>전세 노선 정보</h2>
+                <div style="margin-bottom: 20px;">
+                    <label for="charter-route-name" style="display: block; margin-bottom: 10px; font-size: 1.1rem;">노선 이름:</label>
+                    <input type="text" id="charter-route-name" placeholder="예: 센터 → 목적지" class="number-input" style="width: 300px;" lang="ko" ime-mode="active">
+                </div>
+                <h3>정류장(경유지) 개수</h3>
+                <input type="number" id="charter-station-count" min="1" max="30" placeholder="정류장 개수" class="number-input" oninput="updateCharterStationCount()">
+                <button id="charter-count-submit" class="submit-btn" onclick="submitCharterStationCount()" disabled>확인</button>
+            </div>
+            <div class="saved-routes-back">
+                <button type="button" class="reset-btn" onclick="returnToSelectionFromSavedRoutes()">처음으로</button>
+            </div>
+        </div>
+
+        <!-- 전세 정류장 이름·예정시간 입력 -->
+        <div id="charter-station-names-page" class="hidden">
+            <div class="station-names-input">
+                <h2>정류장과 예정 시간을 입력하세요</h2>
+                <p style="color: rgba(255,255,255,0.85); font-size: 0.95rem; margin-bottom: 16px;">인원 입력 없이, 각 정류장 도착 시 «도착 기록»으로 실제 도착 시각이 저장됩니다.</p>
+                <div class="route-name-edit">
+                    <label for="charter-edit-route-name">노선 이름:</label>
+                    <input type="text" id="charter-edit-route-name" class="station-name-input" placeholder="노선 이름" lang="ko" ime-mode="active" oninput="updateEditedRouteName(this.value)">
+                </div>
+                <div id="charter-station-inputs" class="station-inputs"></div>
+                <div class="station-adjust-controls">
+                    <span class="station-adjust-label">정류장</span>
+                    <button id="charter-add-station" class="add-station-btn" onclick="addCharterStation()" aria-label="정류장 추가" style="min-width: 64px; font-size: 1.6rem; line-height: 1;">+</button>
+                    <button id="charter-remove-station" class="add-station-btn remove-station-btn" onclick="removeCharterStation()" aria-label="정류장 삭제" style="min-width: 64px; font-size: 1.6rem; line-height: 1;">−</button>
+                </div>
+                <div class="button-group">
+                    <button id="charter-start-run" class="start-btn" onclick="startCharterRun()" disabled><span class="button-text-top">운행</span><span class="button-text-bottom">시작</span></button>
+                    <button id="charter-save-route" class="save-btn" onclick="saveCharterRoute()" disabled><span class="button-text-top">노선</span><span class="button-text-bottom">저장</span></button>
+                    <button onclick="resetCharterSetup()" class="reset-btn"><span class="button-text-top">처음</span><span class="button-text-bottom">으로</span></button>
+                </div>
+            </div>
+        </div>
+
+        <!-- 전세 운행(도착 기록) 페이지 -->
+        <div id="charter-run-page" class="hidden">
+            <div class="current-station">
+                <h2 id="charter-current-label">현재 정류장</h2>
+                <p id="charter-current-station-name" style="font-size: 1.4rem; margin: 8px 0;">-</p>
+                <p class="charter-planned-arrival" id="charter-planned-time">예정: --:--</p>
+                <p class="charter-planned-arrival" id="charter-recorded-arrival" style="color: #A5D6A7; font-size: 1.35rem; font-weight: bold;">도착: --:--</p>
+            </div>
+            <div class="clock-display">
+                <div id="charter-clock-time" class="clock-time">00:00:00</div>
+                <div id="charter-clock-date" class="clock-date">-</div>
+            </div>
+            <button type="button" id="charter-arrival-btn" class="charter-arrival-btn" onclick="recordCharterStationArrival()">도착 기록</button>
+            <div class="charter-summary-list" id="charter-summary-list"></div>
+            <div class="reset-buttons">
+                <button type="button" onclick="resetCharterRunArrivals()" class="reset-counts-btn">도착 기록 초기화</button>
+                <button type="button" onclick="generateAndShareCharterImage()" class="share-btn">카카오톡 공유</button>
+                <button type="button" onclick="returnToSelectionFromSavedRoutes()" class="reset-btn">처음으로</button>
             </div>
         </div>
 
@@ -3344,7 +3485,7 @@
         function applyRouteEditLock() {
             const admin = isRouteAdmin();
             document.body.classList.toggle('route-admin', admin);
-            ['station-names-page', 'kurly-station-names-page'].forEach(pageId => {
+            ['station-names-page', 'kurly-station-names-page', 'charter-station-names-page', 'charter-station-count-page'].forEach(pageId => {
                 const page = document.getElementById(pageId);
                 if (!page) return;
                 page.querySelectorAll('input').forEach(input => {
@@ -3484,6 +3625,8 @@
             
             // 왼쪽 상단 관리자 트리거 설정
             setupAdminTrigger();
+            setupCharterMenuTrigger();
+            applyCharterMenuVisibility();
             startCentralRouteSync();
             if (auth) {
                 auth.onAuthStateChanged(() => {
@@ -3500,6 +3643,36 @@
         let adminClickTimer = null;
 
         // 왼쪽 상단 클릭 감지 설정
+        let charterMenuClickCount = 0;
+        let charterMenuClickTimer = null;
+
+        function applyCharterMenuVisibility() {
+            const wrap = document.getElementById('charter-menu-wrap');
+            if (wrap && localStorage.getItem('charterMenuUnlocked') === 'true') {
+                wrap.style.display = 'block';
+            }
+        }
+
+        function setupCharterMenuTrigger() {
+            const area = document.getElementById('charter-trigger-area');
+            if (!area) return;
+            area.addEventListener('click', function() {
+                charterMenuClickCount++;
+                if (charterMenuClickTimer) {
+                    clearTimeout(charterMenuClickTimer);
+                }
+                charterMenuClickTimer = setTimeout(() => {
+                    charterMenuClickCount = 0;
+                }, 3000);
+                if (charterMenuClickCount >= 5) {
+                    charterMenuClickCount = 0;
+                    clearTimeout(charterMenuClickTimer);
+                    localStorage.setItem('charterMenuUnlocked', 'true');
+                    applyCharterMenuVisibility();
+                }
+            });
+        }
+
         function setupAdminTrigger() {
             const adminTriggerArea = document.getElementById('admin-trigger-area');
             if (adminTriggerArea) {
@@ -6438,11 +6611,15 @@
         function fillRouteNameEditFields() {
             const daisoEdit = document.getElementById('edit-route-name');
             const kurlyEdit = document.getElementById('kurly-edit-route-name');
+            const charterEdit = document.getElementById('charter-edit-route-name');
             if (daisoEdit && document.activeElement !== daisoEdit) {
                 daisoEdit.value = routeName || '';
             }
             if (kurlyEdit && document.activeElement !== kurlyEdit) {
                 kurlyEdit.value = routeName || '';
+            }
+            if (charterEdit && document.activeElement !== charterEdit) {
+                charterEdit.value = routeName || '';
             }
         }
 
@@ -6450,19 +6627,27 @@
             if (!isRouteAdmin()) return;
             routeName = value;
             window.routeName = routeName;
-            const createInput = document.getElementById(currentService === 'kurly' ? 'kurly-route-name' : 'route-name');
+            let createId = 'route-name';
+            if (currentService === 'kurly') createId = 'kurly-route-name';
+            else if (currentService === 'charter') createId = 'charter-route-name';
+            const createInput = document.getElementById(createId);
             if (createInput) {
                 createInput.value = routeName;
             }
             if (currentService === 'kurly') {
                 checkKurlyAllNamesFilled();
+            } else if (currentService === 'charter') {
+                checkCharterAllNamesFilled();
             } else {
                 checkAllNamesFilled();
             }
         }
 
         function readEditedRouteName() {
-            const editInput = document.getElementById(currentService === 'kurly' ? 'kurly-edit-route-name' : 'edit-route-name');
+            let editId = 'edit-route-name';
+            if (currentService === 'kurly') editId = 'kurly-edit-route-name';
+            else if (currentService === 'charter') editId = 'charter-edit-route-name';
+            const editInput = document.getElementById(editId);
             if (editInput) {
                 return editInput.value.trim();
             }
@@ -6673,6 +6858,9 @@
             const stationNamesPage = document.getElementById('station-names-page');
             const kurlyStationCountPage = document.getElementById('kurly-station-count-page');
             const kurlyStationNamesPage = document.getElementById('kurly-station-names-page');
+            const charterStationCountPage = document.getElementById('charter-station-count-page');
+            const charterStationNamesPage = document.getElementById('charter-station-names-page');
+            const charterRunPage = document.getElementById('charter-run-page');
             const keypadPage = document.getElementById('keypad-page');
 
             if (stationCountPage) {
@@ -6691,6 +6879,18 @@
                 kurlyStationNamesPage.classList.add('hidden');
                 kurlyStationNamesPage.style.display = 'none';
             }
+            if (charterStationCountPage) {
+                charterStationCountPage.classList.add('hidden');
+                charterStationCountPage.style.display = 'none';
+            }
+            if (charterStationNamesPage) {
+                charterStationNamesPage.classList.add('hidden');
+                charterStationNamesPage.style.display = 'none';
+            }
+            if (charterRunPage) {
+                charterRunPage.classList.add('hidden');
+                charterRunPage.style.display = 'none';
+            }
             if (keypadPage) {
                 keypadPage.classList.add('hidden');
                 keypadPage.style.display = 'none';
@@ -6699,6 +6899,7 @@
                 selectionPage.classList.remove('hidden');
                 selectionPage.style.display = 'flex';
             }
+            stopCharterClock();
         }
 
         function resetSetup() {
@@ -7626,6 +7827,12 @@
             document.getElementById('station-count-page').classList.add('hidden');
             document.getElementById('station-names-page').classList.add('hidden');
             document.getElementById('keypad-page').classList.add('hidden');
+            const charterCountPg = document.getElementById('charter-station-count-page');
+            const charterNamesPg = document.getElementById('charter-station-names-page');
+            const charterRunPg = document.getElementById('charter-run-page');
+            if (charterCountPg) charterCountPg.classList.add('hidden');
+            if (charterNamesPg) charterNamesPg.classList.add('hidden');
+            if (charterRunPg) charterRunPg.classList.add('hidden');
             
             loadTheme();
             loadSavedTimePeriod();
@@ -9524,6 +9731,459 @@
                     window.location.reload();
                 }
             });
+        }
+
+        // ========== 전세(전세버스) 전용 함수들 ==========
+
+        let charterClockTimer = null;
+
+        function formatCharterClockTime(hour, minute) {
+            return `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
+        }
+
+        function getCharterSchedule(station) {
+            if (!station || !station.departureTime) {
+                return { hour: 0, minute: 0 };
+            }
+            const dt = station.departureTime;
+            return {
+                hour: dt.hour !== undefined ? dt.hour : (dt.morningHour || 0),
+                minute: dt.minute !== undefined ? dt.minute : (dt.morningMinute || 0)
+            };
+        }
+
+        function persistCharterStations() {
+            localStorage.setItem('charterSavedStations', JSON.stringify(stations));
+            localStorage.setItem('charterSavedStationCount', String(stationCount));
+            localStorage.setItem('charterSavedRouteName', routeName || '');
+            localStorage.setItem('charterCurrentStationIndex', String(currentStationIndex));
+            const times = stations.map(s => s.departureTime);
+            localStorage.setItem('charterSavedDepartureTimes', JSON.stringify(times));
+        }
+
+        function goToCharter() {
+            currentService = 'charter';
+            const selectionPage = document.getElementById('selection-page');
+            const charterCountPage = document.getElementById('charter-station-count-page');
+            ['station-count-page', 'station-names-page', 'kurly-station-count-page', 'kurly-station-names-page', 'keypad-page', 'charter-station-names-page', 'charter-run-page'].forEach(id => {
+                const el = document.getElementById(id);
+                if (el) {
+                    el.classList.add('hidden');
+                    el.style.display = 'none';
+                }
+            });
+            if (selectionPage) {
+                selectionPage.classList.add('hidden');
+                selectionPage.style.display = 'none';
+            }
+            if (charterCountPage) {
+                charterCountPage.classList.remove('hidden');
+                charterCountPage.style.display = 'block';
+            }
+            updateCharterSavedRoutesDisplay();
+        }
+
+        function updateCharterStationCount() {
+            stationCount = parseInt(document.getElementById('charter-station-count').value, 10) || 0;
+            routeName = (document.getElementById('charter-route-name').value || '').trim();
+            document.getElementById('charter-count-submit').disabled = stationCount <= 0 || !routeName;
+        }
+
+        function submitCharterStationCount() {
+            if (!isRouteAdmin()) return;
+            stationCount = parseInt(document.getElementById('charter-station-count').value, 10) || 0;
+            routeName = (document.getElementById('charter-route-name').value || '').trim();
+            isLoadedRoute = false;
+            loadedRouteOriginalName = '';
+            if (!routeName || stationCount <= 0) return;
+
+            stations = Array.from({ length: stationCount }, (_, index) => ({
+                id: index,
+                name: '',
+                departureTime: { hour: 8, minute: 0 },
+                arrivalTime: null
+            }));
+            stationNames = new Array(stationCount).fill('');
+            createCharterStationInputs();
+            document.getElementById('charter-station-count-page').classList.add('hidden');
+            document.getElementById('charter-station-count-page').style.display = 'none';
+            const namesPage = document.getElementById('charter-station-names-page');
+            namesPage.classList.remove('hidden');
+            namesPage.style.display = 'block';
+            checkCharterAllNamesFilled();
+        }
+
+        function createCharterStationInputs() {
+            const container = document.getElementById('charter-station-inputs');
+            if (!container) return;
+            container.innerHTML = '';
+            fillRouteNameEditFields();
+            stations.forEach((station, index) => {
+                const sched = getCharterSchedule(station);
+                const group = document.createElement('div');
+                group.className = 'station-input-group';
+                group.style.flexDirection = 'column';
+                group.style.gap = '10px';
+                group.innerHTML = `
+                    <div style="display: flex; align-items: center; gap: 15px;">
+                        <label style="min-width: 88px; color: white;">정류장 ${index + 1}</label>
+                        <input type="text" class="station-name-input" placeholder="이름" value="${station.name || ''}"
+                            onchange="updateCharterStationName(${index}, this.value)" lang="ko" ime-mode="active">
+                    </div>
+                    <div style="display: flex; align-items: center; gap: 10px; margin-left: 100px;">
+                        <span style="color: white; font-size: 0.95rem;">예정</span>
+                        <input type="number" min="0" max="23" style="width: 56px; padding: 8px; border-radius: 5px; border: none; text-align: center;"
+                            value="${sched.hour}" onchange="updateCharterScheduleTime(${index}, 'hour', this.value)">
+                        <span style="color: white;">시</span>
+                        <input type="number" min="0" max="59" style="width: 56px; padding: 8px; border-radius: 5px; border: none; text-align: center;"
+                            value="${sched.minute}" onchange="updateCharterScheduleTime(${index}, 'minute', this.value)">
+                        <span style="color: white;">분</span>
+                    </div>
+                `;
+                container.appendChild(group);
+            });
+            applyRouteEditLock();
+        }
+
+        function updateCharterStationName(index, name) {
+            if (!isRouteAdmin()) return;
+            stations[index].name = name;
+            stationNames[index] = name;
+            persistCharterStations();
+            checkCharterAllNamesFilled();
+        }
+
+        function updateCharterScheduleTime(index, field, value) {
+            if (!isRouteAdmin()) return;
+            if (!stations[index].departureTime) {
+                stations[index].departureTime = { hour: 8, minute: 0 };
+            }
+            const n = parseInt(value, 10);
+            if (field === 'hour') {
+                stations[index].departureTime.hour = isNaN(n) ? 0 : Math.min(23, Math.max(0, n));
+            } else {
+                stations[index].departureTime.minute = isNaN(n) ? 0 : Math.min(59, Math.max(0, n));
+            }
+            persistCharterStations();
+        }
+
+        function checkCharterAllNamesFilled() {
+            const ok = stations.length > 0 && stations.every(s => s.name && s.name.trim() !== '') && (routeName || '').trim() !== '';
+            const startBtn = document.getElementById('charter-start-run');
+            const saveBtn = document.getElementById('charter-save-route');
+            if (startBtn) startBtn.disabled = !ok;
+            if (saveBtn) saveBtn.disabled = !ok;
+            const removeBtn = document.getElementById('charter-remove-station');
+            if (removeBtn) removeBtn.disabled = stations.length <= 1;
+        }
+
+        function addCharterStation() {
+            if (!isRouteAdmin()) return;
+            stations.push({
+                id: stations.length,
+                name: '',
+                departureTime: { hour: 8, minute: 0 },
+                arrivalTime: null
+            });
+            stationNames.push('');
+            stationCount = stations.length;
+            createCharterStationInputs();
+            checkCharterAllNamesFilled();
+        }
+
+        function removeCharterStation() {
+            if (!isRouteAdmin()) return;
+            if (stations.length <= 1) return;
+            stations.pop();
+            stationNames.pop();
+            stationCount = stations.length;
+            createCharterStationInputs();
+            checkCharterAllNamesFilled();
+        }
+
+        function startCharterRun() {
+            if (!stations.every(s => s.name && s.name.trim() !== '')) return;
+            routeName = readEditedRouteName();
+            window.routeName = routeName;
+            persistCharterStations();
+            const nextIdx = stations.findIndex(s => !s.arrivalTime);
+            currentStationIndex = nextIdx >= 0 ? nextIdx : stations.length - 1;
+
+            document.getElementById('charter-station-names-page').classList.add('hidden');
+            document.getElementById('charter-station-names-page').style.display = 'none';
+            const runPage = document.getElementById('charter-run-page');
+            runPage.classList.remove('hidden');
+            runPage.style.display = 'block';
+            updateCharterRunPage();
+            startCharterClock();
+        }
+
+        function startCharterClock() {
+            stopCharterClock();
+            updateCharterClockDisplay();
+            charterClockTimer = setInterval(updateCharterClockDisplay, 1000);
+        }
+
+        function stopCharterClock() {
+            if (charterClockTimer) {
+                clearInterval(charterClockTimer);
+                charterClockTimer = null;
+            }
+        }
+
+        function updateCharterClockDisplay() {
+            const now = new Date();
+            const timeEl = document.getElementById('charter-clock-time');
+            const dateEl = document.getElementById('charter-clock-date');
+            if (timeEl) {
+                timeEl.textContent = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}:${String(now.getSeconds()).padStart(2, '0')}`;
+            }
+            if (dateEl) {
+                const days = ['일', '월', '화', '수', '목', '금', '토'];
+                dateEl.textContent = `${now.getFullYear()}년 ${now.getMonth() + 1}월 ${now.getDate()}일 ${days[now.getDay()]}요일`;
+            }
+        }
+
+        function updateCharterRunPage() {
+            if (!stations || stations.length === 0) return;
+            const allDone = stations.every(s => s.arrivalTime);
+            const station = stations[currentStationIndex];
+            const nameEl = document.getElementById('charter-current-station-name');
+            const labelEl = document.getElementById('charter-current-label');
+            const plannedEl = document.getElementById('charter-planned-time');
+            const arrivalEl = document.getElementById('charter-recorded-arrival');
+            const arrivalBtn = document.getElementById('charter-arrival-btn');
+
+            if (labelEl) {
+                labelEl.textContent = allDone ? '운행 완료' : `현재 정류장 (${currentStationIndex + 1}/${stations.length})`;
+            }
+            if (nameEl && station) {
+                nameEl.textContent = station.name || '-';
+            }
+            if (plannedEl && station) {
+                const sched = getCharterSchedule(station);
+                plannedEl.textContent = `예정: ${formatCharterClockTime(sched.hour, sched.minute)}`;
+            }
+            if (arrivalEl) {
+                if (station && station.arrivalTime) {
+                    arrivalEl.textContent = `도착: ${formatCharterClockTime(station.arrivalTime.hour, station.arrivalTime.minute)}`;
+                } else if (allDone && stations[stations.length - 1].arrivalTime) {
+                    const last = stations[stations.length - 1];
+                    arrivalEl.textContent = `목적지 도착: ${formatCharterClockTime(last.arrivalTime.hour, last.arrivalTime.minute)}`;
+                } else {
+                    arrivalEl.textContent = '도착: --:--';
+                }
+            }
+            if (arrivalBtn) {
+                arrivalBtn.disabled = allDone || !!(station && station.arrivalTime);
+                arrivalBtn.textContent = allDone ? '모든 정류장 도착 완료' : '도착 기록';
+            }
+
+            const list = document.getElementById('charter-summary-list');
+            if (list) {
+                list.innerHTML = stations.map((s, i) => {
+                    const sched = getCharterSchedule(s);
+                    const arr = s.arrivalTime
+                        ? formatCharterClockTime(s.arrivalTime.hour, s.arrivalTime.minute)
+                        : '—';
+                    const mark = i === currentStationIndex && !allDone ? ' ▶' : '';
+                    return `<div class="charter-summary-row">${i + 1}. ${s.name}${mark}<br>예정 ${formatCharterClockTime(sched.hour, sched.minute)} · 도착 ${arr}</div>`;
+                }).join('');
+            }
+            persistCharterStations();
+        }
+
+        function recordCharterStationArrival() {
+            if (currentStationIndex < 0 || currentStationIndex >= stations.length) return;
+            const station = stations[currentStationIndex];
+            if (!station || station.arrivalTime) return;
+            const now = new Date();
+            station.arrivalTime = { hour: now.getHours(), minute: now.getMinutes() };
+            if (currentStationIndex < stations.length - 1) {
+                currentStationIndex++;
+            }
+            persistCharterStations();
+            updateCharterRunPage();
+            if (stations.every(s => s.arrivalTime)) {
+                const last = stations[stations.length - 1];
+                alert(`목적지 도착 기록: ${formatCharterClockTime(last.arrivalTime.hour, last.arrivalTime.minute)}`);
+            }
+        }
+
+        function resetCharterRunArrivals() {
+            if (!confirm('이 노선의 도착 기록을 모두 지울까요?')) return;
+            stations.forEach(s => { s.arrivalTime = null; });
+            currentStationIndex = 0;
+            persistCharterStations();
+            updateCharterRunPage();
+        }
+
+        function saveCharterRoute() {
+            if (!isRouteAdmin()) {
+                alert('노선은 관리자만 저장할 수 있습니다.');
+                return;
+            }
+            routeName = readEditedRouteName();
+            if (!routeName) {
+                alert('노선 이름을 입력해주세요.');
+                return;
+            }
+            if (!stations.every(s => s.name.trim() !== '')) return;
+            const savedRoutes = JSON.parse(localStorage.getItem('charterSavedRoutes') || '[]');
+            const newRoute = {
+                name: routeName,
+                stationCount: stationCount,
+                stations: stations.map(s => ({
+                    name: s.name,
+                    departureTime: s.departureTime
+                })),
+                createdAt: new Date().toISOString()
+            };
+            const existingIndex = findSavedRouteIndex(savedRoutes);
+            if (routeNameUsedByOther(savedRoutes, existingIndex)) {
+                alert('같은 이름의 노선이 이미 있습니다.');
+                return;
+            }
+            if (isLoadedRoute && existingIndex >= 0) {
+                savedRoutes[existingIndex] = newRoute;
+            } else if (existingIndex >= 0) {
+                savedRoutes[existingIndex] = newRoute;
+            } else {
+                savedRoutes.push(newRoute);
+            }
+            localStorage.setItem('charterSavedRoutes', JSON.stringify(savedRoutes));
+            alert(isLoadedRoute ? '전세 노선이 수정되었습니다.' : '전세 노선이 저장되었습니다.');
+            updateCharterSavedRoutesDisplay();
+        }
+
+        function updateCharterSavedRoutesDisplay() {
+            const container = document.getElementById('charter-saved-routes-container');
+            if (!container) return;
+            const savedRoutes = JSON.parse(localStorage.getItem('charterSavedRoutes') || '[]');
+            if (savedRoutes.length === 0) {
+                container.innerHTML = '<p style="color: #999; text-align: center; margin: 10px 0;">저장된 노선이 없습니다.</p>';
+                return;
+            }
+            container.innerHTML = '';
+            savedRoutes.forEach(route => {
+                const btn = document.createElement('button');
+                btn.className = 'saved-route-btn';
+                btn.textContent = route.name;
+                btn.onclick = () => loadCharterRoute(route.name);
+                container.appendChild(btn);
+            });
+        }
+
+        function loadCharterRoute(loadedName) {
+            const savedRoutes = JSON.parse(localStorage.getItem('charterSavedRoutes') || '[]');
+            const route = savedRoutes.find(r => r.name === loadedName);
+            if (!route) {
+                alert('노선을 찾을 수 없습니다.');
+                return;
+            }
+            currentService = 'charter';
+            routeName = loadedName;
+            window.routeName = loadedName;
+            loadedRouteOriginalName = loadedName;
+            isLoadedRoute = true;
+            stationCount = route.stationCount;
+            stations = route.stations.map((s, index) => ({
+                id: index,
+                name: s.name || '',
+                departureTime: s.departureTime || { hour: 8, minute: 0 },
+                arrivalTime: null
+            }));
+            stationNames = stations.map(s => s.name);
+            createCharterStationInputs();
+            document.getElementById('charter-route-name').value = loadedName;
+            document.getElementById('charter-station-count').value = String(stationCount);
+            document.getElementById('charter-station-count-page').classList.add('hidden');
+            document.getElementById('charter-station-count-page').style.display = 'none';
+            const namesPage = document.getElementById('charter-station-names-page');
+            namesPage.classList.remove('hidden');
+            namesPage.style.display = 'block';
+            checkCharterAllNamesFilled();
+        }
+
+        function resetCharterSetup() {
+            stopCharterClock();
+            stationCount = 0;
+            stations = [];
+            stationNames = [];
+            currentStationIndex = 0;
+            isLoadedRoute = false;
+            document.getElementById('charter-station-count').value = '';
+            document.getElementById('charter-route-name').value = '';
+            document.getElementById('charter-count-submit').disabled = true;
+            returnToSelectionFromSavedRoutes();
+        }
+
+        function generateCharterResultImage() {
+            const currentRouteName = localStorage.getItem('charterSavedRouteName') || routeName || '';
+            const displayRouteName = `전세 / ${currentRouteName}`;
+            const canvas = document.createElement('canvas');
+            const ctx = canvas.getContext('2d');
+            const rowHeight = 42;
+            const headerFontSize = 28;
+            const bodyFontSize = 24;
+            const tableY = 20;
+            const rowCount = 2 + stations.length;
+            canvas.width = 1200;
+            canvas.height = tableY + rowCount * rowHeight + 24;
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            const colWidths = [480, 180, 180];
+            const headers = ['정류장', '예정', '도착'];
+            let x = 20;
+            ctx.strokeStyle = '#333';
+            ctx.lineWidth = 1;
+            ctx.font = `bold ${headerFontSize}px Arial`;
+            ctx.fillStyle = '#333';
+            ctx.fillText(displayRouteName, x, tableY + 32);
+
+            const headerY = tableY + rowHeight;
+            x = 20;
+            headers.forEach((h, i) => {
+                ctx.strokeRect(x, headerY, colWidths[i], rowHeight);
+                ctx.fillText(h, x + 10, headerY + 30);
+                x += colWidths[i];
+            });
+
+            ctx.font = `${bodyFontSize}px Arial`;
+            stations.forEach((s, idx) => {
+                const y = headerY + (idx + 1) * rowHeight;
+                const sched = getCharterSchedule(s);
+                const arr = s.arrivalTime ? formatCharterClockTime(s.arrivalTime.hour, s.arrivalTime.minute) : '-';
+                const cells = [
+                    `${idx + 1}. ${s.name}`,
+                    formatCharterClockTime(sched.hour, sched.minute),
+                    arr
+                ];
+                x = 20;
+                cells.forEach((text, i) => {
+                    ctx.strokeRect(x, y, colWidths[i], rowHeight);
+                    ctx.fillText(text.length > 22 ? text.slice(0, 20) + '…' : text, x + 8, y + 30);
+                    x += colWidths[i];
+                });
+            });
+            return canvas.toDataURL('image/png');
+        }
+
+        function generateAndShareCharterImage() {
+            if (!stations || stations.length === 0) return;
+            try {
+                generatedImageDataUrl = generateCharterResultImage();
+                const modal = document.getElementById('image-modal');
+                const img = document.getElementById('generated-image');
+                if (modal && img) {
+                    img.src = generatedImageDataUrl;
+                    modal.classList.add('show');
+                }
+                setTimeout(() => shareToKakao(), 800);
+            } catch (e) {
+                console.error('전세 이미지 생성 오류', e);
+            }
         }
 
         // ========== 컬리 전용 함수들 ==========
