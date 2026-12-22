@@ -2011,6 +2011,19 @@
             pointer-events: none;
         }
 
+        /* 전세: 개별 기기에서 노선·정류장 등록 가능 (관리자 아님) */
+        body:not(.route-admin) #charter-station-count-page .route-create-form,
+        body:not(.route-admin) #charter-save-route {
+            display: block !important;
+        }
+        body:not(.route-admin) #charter-station-names-page .station-adjust-controls {
+            display: flex !important;
+        }
+        body:not(.route-admin) #charter-station-count-page input,
+        body:not(.route-admin) #charter-station-names-page input {
+            pointer-events: auto !important;
+        }
+
         .password-modal-buttons {
             display: flex;
             gap: 10px;
@@ -3485,7 +3498,7 @@
         function applyRouteEditLock() {
             const admin = isRouteAdmin();
             document.body.classList.toggle('route-admin', admin);
-            ['station-names-page', 'kurly-station-names-page', 'charter-station-names-page', 'charter-station-count-page'].forEach(pageId => {
+            ['station-names-page', 'kurly-station-names-page'].forEach(pageId => {
                 const page = document.getElementById(pageId);
                 if (!page) return;
                 page.querySelectorAll('input').forEach(input => {
@@ -6627,7 +6640,7 @@
         }
 
         function updateEditedRouteName(value) {
-            if (!isRouteAdmin()) return;
+            if (currentService !== 'charter' && !isRouteAdmin()) return;
             routeName = value;
             window.routeName = routeName;
             let createId = 'route-name';
@@ -9793,7 +9806,6 @@
         }
 
         function submitCharterStationCount() {
-            if (!isRouteAdmin()) return;
             stationCount = parseInt(document.getElementById('charter-station-count').value, 10) || 0;
             routeName = (document.getElementById('charter-route-name').value || '').trim();
             isLoadedRoute = false;
@@ -9849,7 +9861,6 @@
         }
 
         function updateCharterStationName(index, name) {
-            if (!isRouteAdmin()) return;
             stations[index].name = name;
             stationNames[index] = name;
             persistCharterStations();
@@ -9857,7 +9868,6 @@
         }
 
         function updateCharterScheduleTime(index, field, value) {
-            if (!isRouteAdmin()) return;
             if (!stations[index].departureTime) {
                 stations[index].departureTime = { hour: 8, minute: 0 };
             }
@@ -9881,7 +9891,6 @@
         }
 
         function addCharterStation() {
-            if (!isRouteAdmin()) return;
             stations.push({
                 id: stations.length,
                 name: '',
@@ -9895,7 +9904,6 @@
         }
 
         function removeCharterStation() {
-            if (!isRouteAdmin()) return;
             if (stations.length <= 1) return;
             stations.pop();
             stationNames.pop();
@@ -10022,10 +10030,6 @@
         }
 
         function saveCharterRoute() {
-            if (!isRouteAdmin()) {
-                alert('노선은 관리자만 저장할 수 있습니다.');
-                return;
-            }
             routeName = readEditedRouteName();
             if (!routeName) {
                 alert('노선 이름을 입력해주세요.');
