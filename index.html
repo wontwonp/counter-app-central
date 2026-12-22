@@ -3037,7 +3037,7 @@
         <!-- 전세 정류장 이름·예정시간 입력 -->
         <div id="charter-station-names-page" class="hidden">
             <div class="station-names-input">
-                <h2>정류장과 예정 시간을 입력하세요</h2>
+                <h2>정류장 이름을 입력하세요</h2>
                 <p style="color: rgba(255,255,255,0.85); font-size: 0.95rem; margin-bottom: 16px;">인원 입력 없이, 각 정류장 도착 시 «도착 기록»으로 실제 도착 시각이 저장됩니다.</p>
                 <div class="route-name-edit">
                     <label for="charter-edit-route-name">노선 이름:</label>
@@ -3062,7 +3062,9 @@
             <div class="current-station">
                 <h2 id="charter-current-label">현재 정류장</h2>
                 <p id="charter-current-station-name" style="font-size: 1.4rem; margin: 8px 0;">-</p>
+                <!-- 예정 시간 입력/표시 비활성화
                 <p class="charter-planned-arrival" id="charter-planned-time">예정: --:--</p>
+                -->
                 <p class="charter-planned-arrival" id="charter-recorded-arrival" style="color: #A5D6A7; font-size: 1.35rem; font-weight: bold;">도착: --:--</p>
             </div>
             <div class="clock-display">
@@ -3639,7 +3641,7 @@
             // 왼쪽 상단 관리자 트리거 설정
             setupAdminTrigger();
             setupCharterMenuTrigger();
-            startCentralRouteSync();
+            setTimeout(startCentralRouteSync, 200);
             if (auth) {
                 auth.onAuthStateChanged(() => {
                     applyRouteEditLock();
@@ -3650,6 +3652,26 @@
                 applyRouteEditLock();
             }
         });
+
+        function runDeferredAppInit() {
+            migrateLegacyServiceState();
+            loadSavedStations();
+            loadArrivalTimes();
+            loadSavedTimePeriod();
+            const savedEveningMode = localStorage.getItem('isEveningMode');
+            if (savedEveningMode === 'true') {
+                isEveningMode = true;
+            }
+            updateSavedRoutesDisplay();
+            checkDateChangeAndReset();
+            setKoreanInputMode();
+            recordUserAccess();
+            checkNoticeModal();
+            if (isDarkMode) {
+                updateVehicleStatusDarkMode();
+            }
+            restoreKeypadState();
+        }
 
         let adminClickCount = 0;
         let adminClickTimer = null;
@@ -7836,9 +7858,8 @@
             }
         });
 
-        // 페이지 로드 시 초기화
+        // 페이지 로드 시 초기화 (선택 화면을 먼저 보여 주고 나머지는 지연 실행)
         window.addEventListener('load', function() {
-            // 시작 페이지를 기본으로 표시하고 다른 페이지들은 숨김
             document.getElementById('selection-page').classList.remove('hidden');
             document.getElementById('station-count-page').classList.add('hidden');
             document.getElementById('station-names-page').classList.add('hidden');
@@ -7849,31 +7870,19 @@
             if (charterCountPg) charterCountPg.classList.add('hidden');
             if (charterNamesPg) charterNamesPg.classList.add('hidden');
             if (charterRunPg) charterRunPg.classList.add('hidden');
-            
+
             loadTheme();
-            loadSavedTimePeriod();
-            loadSavedStations();
-            loadArrivalTimes(); // 도착시간 복원
-            setKoreanInputMode();
-            
-            // 사용자 접속 기록
-            recordUserAccess();
-            
-            // 다크모드 버튼 5초 후 자동 숨김
             hideThemeButton();
-            
-            // 공지사항 모달 표시 확인
-            checkNoticeModal();
-            
-            // 공유 버튼 이벤트 리스너 추가
+
             const kakaoShareBtn = document.getElementById('kakao-share-btn');
             if (kakaoShareBtn) {
                 kakaoShareBtn.addEventListener('click', function(e) {
                     e.preventDefault();
-                    console.log('카카오톡 공유 버튼 클릭됨');
                     generateAndShareImage();
                 });
             }
+
+            setTimeout(runDeferredAppInit, 0);
         });
 
         // 한글 입력 모드 자동 설정
@@ -9168,66 +9177,6 @@
             }
         }
 
-        // 페이지 로드 시 초기화
-        window.addEventListener('load', function() {
-            // 모든 페이지를 먼저 숨김
-            const selectionPage = document.getElementById('selection-page');
-            const stationCountPage = document.getElementById('station-count-page');
-            const stationNamesPage = document.getElementById('station-names-page');
-            const keypadPage = document.getElementById('keypad-page');
-            
-            // 모든 페이지 숨김
-            if (stationCountPage) {
-                stationCountPage.classList.add('hidden');
-                stationCountPage.style.display = 'none';
-            }
-            if (stationNamesPage) {
-                stationNamesPage.classList.add('hidden');
-                stationNamesPage.style.display = 'none';
-            }
-            if (keypadPage) {
-                keypadPage.classList.add('hidden');
-                keypadPage.style.display = 'none';
-            }
-            
-            // 시작 페이지만 표시
-            if (selectionPage) {
-                selectionPage.classList.remove('hidden');
-                selectionPage.style.display = 'flex';
-            }
-            
-            migrateLegacyServiceState();
-            loadTheme();
-            loadSavedStations();
-            loadSavedTimePeriod();
-            setKoreanInputMode();
-           
-           // 퇴근운행 모드 복원
-           const savedEveningMode = localStorage.getItem('isEveningMode');
-           if (savedEveningMode === 'true') {
-               isEveningMode = true;
-           }
-            
-            // 저장된 노선 목록 표시
-            updateSavedRoutesDisplay();
-            
-            // 날짜 변경 확인 (페이지 로드 시)
-            checkDateChangeAndReset();
-            
-            // 다크모드 버튼 5초 후 자동 숨김
-            hideThemeButton();
-            
-            // 키패드 상태 복원 (시작 페이지에서는 필요 없지만 나중을 위해 유지)
-            setTimeout(() => {
-                restoreKeypadState();
-            }, 100);
-            
-            // 입차현황 페이지 다크모드 적용 (페이지 로드 시)
-            if (isDarkMode) {
-                updateVehicleStatusDarkMode();
-            }
-        });
-
         // 공유 중인지 확인하는 변수
         let isSharing = false;
 
@@ -9834,7 +9783,6 @@
             container.innerHTML = '';
             fillRouteNameEditFields();
             stations.forEach((station, index) => {
-                const sched = getCharterSchedule(station);
                 const group = document.createElement('div');
                 group.className = 'station-input-group';
                 group.style.flexDirection = 'column';
@@ -9845,15 +9793,9 @@
                         <input type="text" class="station-name-input" placeholder="이름" value="${station.name || ''}"
                             onchange="updateCharterStationName(${index}, this.value)" lang="ko" ime-mode="active">
                     </div>
-                    <div style="display: flex; align-items: center; gap: 10px; margin-left: 100px;">
-                        <span style="color: white; font-size: 0.95rem;">예정</span>
-                        <input type="number" min="0" max="23" style="width: 56px; padding: 8px; border-radius: 5px; border: none; text-align: center;"
-                            value="${sched.hour}" onchange="updateCharterScheduleTime(${index}, 'hour', this.value)">
-                        <span style="color: white;">시</span>
-                        <input type="number" min="0" max="59" style="width: 56px; padding: 8px; border-radius: 5px; border: none; text-align: center;"
-                            value="${sched.minute}" onchange="updateCharterScheduleTime(${index}, 'minute', this.value)">
-                        <span style="color: white;">분</span>
-                    </div>
+                    <!-- 예정 시간 입력 비활성화
+                    <div style="display: flex; align-items: center; gap: 10px; margin-left: 100px;">...</div>
+                    -->
                 `;
                 container.appendChild(group);
             });
@@ -9961,7 +9903,6 @@
             const station = stations[currentStationIndex];
             const nameEl = document.getElementById('charter-current-station-name');
             const labelEl = document.getElementById('charter-current-label');
-            const plannedEl = document.getElementById('charter-planned-time');
             const arrivalEl = document.getElementById('charter-recorded-arrival');
             const arrivalBtn = document.getElementById('charter-arrival-btn');
 
@@ -9970,10 +9911,6 @@
             }
             if (nameEl && station) {
                 nameEl.textContent = station.name || '-';
-            }
-            if (plannedEl && station) {
-                const sched = getCharterSchedule(station);
-                plannedEl.textContent = `예정: ${formatCharterClockTime(sched.hour, sched.minute)}`;
             }
             if (arrivalEl) {
                 if (station && station.arrivalTime) {
@@ -9993,12 +9930,11 @@
             const list = document.getElementById('charter-summary-list');
             if (list) {
                 list.innerHTML = stations.map((s, i) => {
-                    const sched = getCharterSchedule(s);
                     const arr = s.arrivalTime
                         ? formatCharterClockTime(s.arrivalTime.hour, s.arrivalTime.minute)
                         : '—';
                     const mark = i === currentStationIndex && !allDone ? ' ▶' : '';
-                    return `<div class="charter-summary-row">${i + 1}. ${s.name}${mark}<br>예정 ${formatCharterClockTime(sched.hour, sched.minute)} · 도착 ${arr}</div>`;
+                    return `<div class="charter-summary-row">${i + 1}. ${s.name}${mark}<br>도착 ${arr}</div>`;
                 }).join('');
             }
             persistCharterStations();
@@ -10126,35 +10062,58 @@
         }
 
         function generateCharterResultImage() {
+            const previewCanvasWidth = 1300;
             const currentRouteName = localStorage.getItem('charterSavedRouteName') || routeName || '';
             const displayRouteName = `전세 / ${currentRouteName}`;
             const canvas = document.createElement('canvas');
             const ctx = canvas.getContext('2d');
-            const rowHeight = 42;
-            const headerFontSize = 28;
-            const bodyFontSize = 24;
-            const tableY = 20;
+            const tableY = 16;
             const rowCount = 2 + stations.length;
-            const colWidths = [620, 200];
-            const tableWidth = colWidths[0] + colWidths[1];
-            canvas.width = tableWidth + 40;
-            canvas.height = tableY + rowCount * rowHeight + 24;
+            const fontScale = Math.min(1.25, Math.max(0.7, 11 / rowCount));
+            const headerFontSize = Math.round(30 * fontScale);
+            let bodyFontSize = Math.round(26 * fontScale);
+            let rowHeight = Math.max(30, Math.round(38 * fontScale));
+            const maxPreviewHeight = 920;
+            let canvasHeight = tableY + rowCount * rowHeight + 20;
+            if (canvasHeight > maxPreviewHeight) {
+                const shrink = maxPreviewHeight / canvasHeight;
+                rowHeight = Math.max(26, Math.floor(rowHeight * shrink));
+                bodyFontSize = Math.max(18, Math.floor(bodyFontSize * shrink));
+                canvasHeight = tableY + rowCount * rowHeight + 20;
+            }
+
+            const arrivalColWidth = Math.round(160 * fontScale);
+            const tablePad = 16;
+            canvas.width = previewCanvasWidth;
+            canvas.height = canvasHeight;
             ctx.fillStyle = '#ffffff';
             ctx.fillRect(0, 0, canvas.width, canvas.height);
 
+            let nameColWidth = previewCanvasWidth - arrivalColWidth - tablePad * 2;
+            ctx.font = `${bodyFontSize}px Arial`;
+            stations.forEach((s, idx) => {
+                const label = `${idx + 1}. ${s.name}`;
+                const w = ctx.measureText(label).width;
+                if (w + 40 > nameColWidth) {
+                    nameColWidth = Math.min(previewCanvasWidth - arrivalColWidth - tablePad * 2, Math.ceil(w) + 40);
+                }
+            });
+            const tableWidth = nameColWidth + arrivalColWidth;
+            const tableX = Math.max(tablePad, Math.floor((previewCanvasWidth - tableWidth) / 2));
+            const colWidths = [nameColWidth, arrivalColWidth];
             const headers = ['정류장', '도착'];
-            let x = 20;
+
             ctx.strokeStyle = '#333';
             ctx.lineWidth = 1;
             ctx.font = `bold ${headerFontSize}px Arial`;
             ctx.fillStyle = '#333';
-            ctx.fillText(displayRouteName, x, tableY + 32);
+            ctx.fillText(displayRouteName, tableX, tableY + Math.round(headerFontSize * 0.9));
 
             const headerY = tableY + rowHeight;
-            x = 20;
+            let x = tableX;
             headers.forEach((h, i) => {
                 ctx.strokeRect(x, headerY, colWidths[i], rowHeight);
-                ctx.fillText(h, x + 10, headerY + 30);
+                ctx.fillText(h, x + 10, headerY + rowHeight - 12);
                 x += colWidths[i];
             });
 
@@ -10162,12 +10121,15 @@
             stations.forEach((s, idx) => {
                 const y = headerY + (idx + 1) * rowHeight;
                 const arr = s.arrivalTime ? formatCharterClockTime(s.arrivalTime.hour, s.arrivalTime.minute) : '-';
-                const cells = [`${idx + 1}. ${s.name}`, arr];
-                x = 20;
+                let nameText = `${idx + 1}. ${s.name}`;
+                while (ctx.measureText(nameText).width > nameColWidth - 16 && nameText.length > 4) {
+                    nameText = nameText.slice(0, -2) + '…';
+                }
+                const cells = [nameText, arr];
+                x = tableX;
                 cells.forEach((text, i) => {
                     ctx.strokeRect(x, y, colWidths[i], rowHeight);
-                    const display = text.length > 28 ? text.slice(0, 26) + '…' : text;
-                    ctx.fillText(display, x + 8, y + 30);
+                    ctx.fillText(text, x + 8, y + rowHeight - 12);
                     x += colWidths[i];
                 });
             });
