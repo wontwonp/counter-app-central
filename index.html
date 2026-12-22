@@ -9019,7 +9019,7 @@
         }
 
         // 카카오톡 공유 함수
-        function shareToKakao() {
+        function shareToKakao(shareFileName) {
             if (!generatedImageDataUrl) {
                 return;
             }
@@ -9028,6 +9028,7 @@
             
             // 공유 시작
             isSharing = true;
+            const fileName = shareFileName || 'bus-count-result.png';
             
             // Web Share API 사용 (모바일에서 카카오톡 공유 가능)
             if (navigator.share) {
@@ -9038,7 +9039,7 @@
                     .then(res => res.blob())
                     .then(blob => {
                         console.log('Blob 생성 완료:', blob.size, 'bytes');
-                        const file = new File([blob], 'bus-count-result.png', { type: 'image/png' });
+                        const file = new File([blob], fileName, { type: 'image/png' });
                         
                         navigator.share({
                             files: [file]
@@ -10062,58 +10063,82 @@
         }
 
         function generateCharterResultImage() {
-            const previewCanvasWidth = 1300;
+            const maxCanvasWidth = 1300;
             const currentRouteName = localStorage.getItem('charterSavedRouteName') || routeName || '';
             const displayRouteName = `전세 / ${currentRouteName}`;
             const canvas = document.createElement('canvas');
             const ctx = canvas.getContext('2d');
-            const tableY = 16;
-            const rowCount = 2 + stations.length;
-            const fontScale = Math.min(1.25, Math.max(0.7, 11 / rowCount));
-            const headerFontSize = Math.round(30 * fontScale);
-            let bodyFontSize = Math.round(26 * fontScale);
-            let rowHeight = Math.max(30, Math.round(38 * fontScale));
-            const maxPreviewHeight = 920;
-            let canvasHeight = tableY + rowCount * rowHeight + 20;
-            if (canvasHeight > maxPreviewHeight) {
-                const shrink = maxPreviewHeight / canvasHeight;
-                rowHeight = Math.max(26, Math.floor(rowHeight * shrink));
-                bodyFontSize = Math.max(18, Math.floor(bodyFontSize * shrink));
-                canvasHeight = tableY + rowCount * rowHeight + 20;
+            const titleBlockHeight = 44;
+            const rowCount = 1 + stations.length;
+            let headerFontSize = 28;
+            let bodyFontSize = 24;
+            let rowHeight = 40;
+            const arrivalColWidth = 150;
+
+            const measureAndFit = () => {
+                ctx.font = `${bodyFontSize}px Arial`;
+                let nameColWidth = 520;
+                stations.forEach((s, idx) => {
+                    const label = `${idx + 1}. ${s.name}`;
+                    nameColWidth = Math.max(nameColWidth, Math.ceil(ctx.measureText(label).width) + 28);
+                });
+                ctx.font = `bold ${headerFontSize}px Arial`;
+                nameColWidth = Math.max(nameColWidth, Math.ceil(ctx.measureText(displayRouteName).width) + 28);
+                const tableWidth = nameColWidth + arrivalColWidth;
+                const contentHeight = titleBlockHeight + rowHeight + rowCount * rowHeight + 8;
+                return { nameColWidth, tableWidth, contentHeight };
+            };
+
+            let layout = measureAndFit();
+            const maxTableWidth = maxCanvasWidth - 48;
+            if (layout.tableWidth > maxTableWidth) {
+                const scale = maxTableWidth / layout.tableWidth;
+                headerFontSize = Math.max(18, Math.floor(headerFontSize * scale));
+                bodyFontSize = Math.max(16, Math.floor(bodyFontSize * scale));
+                rowHeight = Math.max(28, Math.floor(rowHeight * scale));
+                layout = measureAndFit();
             }
 
-            const arrivalColWidth = Math.round(160 * fontScale);
-            const tablePad = 16;
-            canvas.width = previewCanvasWidth;
+            let contentHeight = layout.contentHeight;
+            const maxContentHeight = 1100;
+            if (contentHeight > maxContentHeight) {
+                const scale = maxContentHeight / contentHeight;
+                headerFontSize = Math.max(16, Math.floor(headerFontSize * scale));
+                bodyFontSize = Math.max(14, Math.floor(bodyFontSize * scale));
+                rowHeight = Math.max(26, Math.floor(rowHeight * scale));
+                layout = measureAndFit();
+                contentHeight = layout.contentHeight;
+            }
+
+            const sidePad = 24;
+            const canvasWidth = Math.min(maxCanvasWidth, Math.max(720, layout.tableWidth + sidePad * 2));
+            // 카카오 미리보기는 가로로 지나치게 긴 PNG에서 줄무늬로 깨짐 → 세로 비율 확보
+            const canvasHeight = Math.max(
+                contentHeight + sidePad * 2,
+                Math.round(canvasWidth * 0.72),
+                560
+            );
+            const blockTop = Math.floor((canvasHeight - contentHeight) / 2);
+            const tableX = Math.floor((canvasWidth - layout.tableWidth) / 2);
+            const colWidths = [layout.nameColWidth, arrivalColWidth];
+            const headers = ['정류장', '도착'];
+
+            canvas.width = canvasWidth;
             canvas.height = canvasHeight;
             ctx.fillStyle = '#ffffff';
             ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-            let nameColWidth = previewCanvasWidth - arrivalColWidth - tablePad * 2;
-            ctx.font = `${bodyFontSize}px Arial`;
-            stations.forEach((s, idx) => {
-                const label = `${idx + 1}. ${s.name}`;
-                const w = ctx.measureText(label).width;
-                if (w + 40 > nameColWidth) {
-                    nameColWidth = Math.min(previewCanvasWidth - arrivalColWidth - tablePad * 2, Math.ceil(w) + 40);
-                }
-            });
-            const tableWidth = nameColWidth + arrivalColWidth;
-            const tableX = Math.max(tablePad, Math.floor((previewCanvasWidth - tableWidth) / 2));
-            const colWidths = [nameColWidth, arrivalColWidth];
-            const headers = ['정류장', '도착'];
-
-            ctx.strokeStyle = '#333';
+            ctx.strokeStyle = '#000000';
             ctx.lineWidth = 1;
+            ctx.fillStyle = '#000000';
             ctx.font = `bold ${headerFontSize}px Arial`;
-            ctx.fillStyle = '#333';
-            ctx.fillText(displayRouteName, tableX, tableY + Math.round(headerFontSize * 0.9));
+            ctx.fillText(displayRouteName, tableX, blockTop + Math.round(headerFontSize));
 
-            const headerY = tableY + rowHeight;
+            const headerY = blockTop + titleBlockHeight;
             let x = tableX;
             headers.forEach((h, i) => {
                 ctx.strokeRect(x, headerY, colWidths[i], rowHeight);
-                ctx.fillText(h, x + 10, headerY + rowHeight - 12);
+                ctx.fillText(h, x + 10, headerY + rowHeight - 14);
                 x += colWidths[i];
             });
 
@@ -10122,14 +10147,14 @@
                 const y = headerY + (idx + 1) * rowHeight;
                 const arr = s.arrivalTime ? formatCharterClockTime(s.arrivalTime.hour, s.arrivalTime.minute) : '-';
                 let nameText = `${idx + 1}. ${s.name}`;
-                while (ctx.measureText(nameText).width > nameColWidth - 16 && nameText.length > 4) {
+                while (ctx.measureText(nameText).width > colWidths[0] - 16 && nameText.length > 4) {
                     nameText = nameText.slice(0, -2) + '…';
                 }
                 const cells = [nameText, arr];
                 x = tableX;
                 cells.forEach((text, i) => {
                     ctx.strokeRect(x, y, colWidths[i], rowHeight);
-                    ctx.fillText(text, x + 8, y + rowHeight - 12);
+                    ctx.fillText(text, x + 8, y + rowHeight - 14);
                     x += colWidths[i];
                 });
             });
@@ -10146,7 +10171,7 @@
                     img.src = generatedImageDataUrl;
                     modal.classList.add('show');
                 }
-                setTimeout(() => shareToKakao(), 800);
+                setTimeout(() => shareToKakao('charter-arrival.png'), 800);
             } catch (e) {
                 console.error('전세 이미지 생성 오류', e);
             }
