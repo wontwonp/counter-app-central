@@ -5258,57 +5258,8 @@
             console.log(`stations 배열 상태: ${stations ? stations.length : 'undefined'}개 정류장`);
             console.log(`날짜 비교 결과: ${savedDate} !== ${currentDate} = ${savedDate !== currentDate}`);
 
-            // 컬리일 때는 첫번째 운행 전에 앱을 켜면 초기화
-            if (currentService === 'kurly') {
-                const kurlySavedStations = JSON.parse(loadFromLocalStorage('kurlySavedStations') || '[]');
-                const hasKurlyCountData = kurlySavedStations.some(s => 
-                    (s.count > 0 || s.morningCount > 0 || s.afternoonCount > 0 || (s.eveningCount && s.eveningCount > 0))
-                );
-                
-                // 첫번째 운행 시간 확인 (저장된 정류장 정보에서 가져오거나 기본값 8시 사용)
-                let firstOperationHour = 8; // 기본값
-                if (kurlySavedStations && kurlySavedStations.length > 0) {
-                    const firstStation = kurlySavedStations[0];
-                    if (firstStation && typeof firstStation === 'object' && firstStation.departureTime) {
-                        firstOperationHour = firstStation.departureTime.morningHour || 8;
-                    }
-                }
-                
-                // 첫번째 운행 시간 전이고 저장된 카운트가 있으면 초기화
-                if (currentHour < firstOperationHour && hasKurlyCountData) {
-                    console.log(`*** 컬리: 첫번째 운행(${firstOperationHour}시) 전이고 저장된 카운트가 있음 - 초기화 실행 ***`);
-                    console.log(`현재 시간: ${currentHour}시, 첫번째 운행(${firstOperationHour}시) 전이므로 초기화합니다.`);
-                    
-                    // 완전 초기화 실행
-                    completeReset();
-                    
-                    // 새로운 날짜 저장
-                    localStorage.setItem('lastResetDate', currentDate);
-                    // 초기화 후 선택 화면으로 이동하도록 플래그 설정
-                    localStorage.setItem('showSelectionPageAfterReset', 'true');
-                    console.log('컬리 첫번째 운행 전 초기화가 완료되었습니다.');
-                    return;
-                } else if (!savedDate && hasKurlyCountData) {
-                    // 처음 실행하는 경우
-                    console.log(`처음 실행이지만 저장된 컬리 카운트 데이터가 있음 - 초기화 실행: ${currentDate}`);
-                    // 완전 초기화 실행
-                    completeReset();
-                    // 초기화 후 선택 화면으로 이동하도록 플래그 설정
-                    localStorage.setItem('showSelectionPageAfterReset', 'true');
-                    // 현재 날짜 저장
-                    localStorage.setItem('lastResetDate', currentDate);
-                    return;
-                } else if (!savedDate) {
-                    console.log(`처음 실행 - 현재 날짜 저장: ${currentDate}`);
-                    localStorage.setItem('lastResetDate', currentDate);
-                    return;
-                } else {
-                    console.log(`컬리: 첫번째 운행(${firstOperationHour}시) 전이 아니거나 저장된 카운트가 없음 - 리셋하지 않음`);
-                    return;
-                }
-            }
-
-            // 쿠팡일 때는 기존 로직 유지 (날짜 변경 시 초기화)
+            // 쿠팡/컬리/다이소 공통: 날짜가 바뀐 뒤(자정 이후)에만 완료·미완료 포함 전체 초기화
+            // 같은 날 안에서는 퇴근(새벽)~오전~오후 완료 기록을 유지 (23:59까지)
             if (savedDate && savedDate !== currentDate) {
                 console.log(`*** 날짜 변경 감지: ${savedDate} → ${currentDate} ***`);
                 console.log('24시가 지나 완전 초기화를 실행합니다.');
@@ -5323,11 +5274,9 @@
                 console.log('24시가 지나서 명수 자동 초기화가 완료되었습니다.');
             } else if (!savedDate) {
                 // 처음 실행하는 경우
-                // 저장된 카운트 데이터가 있고 오늘이 새 날짜라면 초기화 실행
                 const savedStations = JSON.parse(loadFromLocalStorage('savedStations') || '[]');
-                
-                // 저장된 데이터 중 카운트가 있는지 확인
-                const hasCountData = savedStations.some(s => (s.count > 0 || s.morningCount > 0 || s.afternoonCount > 0));
+                const kurlySavedStations = JSON.parse(loadFromLocalStorage('kurlySavedStations') || '[]');
+                const hasCountData = savedStations.some(stationHasCount) || kurlySavedStations.some(stationHasCount);
                 
                 if (hasCountData) {
                     console.log(`처음 실행이지만 저장된 카운트 데이터가 있고 오늘이 새 날짜 - 초기화 실행: ${currentDate}`);
@@ -5875,11 +5824,7 @@
                 saveToLocalStorage(storageKey, JSON.stringify(stations));
             }
             
-            // 컬리일 때는 운행 버튼 변경 시 날짜 변경 확인을 하지 않음 (같은 날이므로)
-            // 쿠팡일 때만 날짜 변경 확인
-            if (currentService !== 'kurly') {
-                checkDateChangeAndReset();
-            }
+            checkDateChangeAndReset();
             
             // 컬리일 때 시간 체크 제거 (자유롭게 선택 가능)
             // 시간 체크 로직 제거됨
