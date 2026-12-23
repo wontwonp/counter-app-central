@@ -6334,6 +6334,53 @@
             updateSavedRoutesDisplay();
         }
 
+        function hideKurlySetupPages() {
+            const kurlyStationCountPage = document.getElementById('kurly-station-count-page');
+            const kurlyStationNamesPage = document.getElementById('kurly-station-names-page');
+            if (kurlyStationCountPage) {
+                kurlyStationCountPage.classList.add('hidden');
+                kurlyStationCountPage.style.display = 'none';
+            }
+            if (kurlyStationNamesPage) {
+                kurlyStationNamesPage.classList.add('hidden');
+                kurlyStationNamesPage.style.display = 'none';
+            }
+        }
+
+        function showKurlyKeypadPage() {
+            hideKurlySetupPages();
+            const selectionPage = document.getElementById('selection-page');
+            const stationCountPage = document.getElementById('station-count-page');
+            const stationNamesPage = document.getElementById('station-names-page');
+            const keypadPage = document.getElementById('keypad-page');
+            if (selectionPage) {
+                selectionPage.classList.add('hidden');
+                selectionPage.style.display = 'none';
+            }
+            if (stationCountPage) {
+                stationCountPage.classList.add('hidden');
+                stationCountPage.style.display = 'none';
+            }
+            if (stationNamesPage) {
+                stationNamesPage.classList.add('hidden');
+                stationNamesPage.style.display = 'none';
+            }
+            if (keypadPage) {
+                keypadPage.classList.remove('hidden');
+                keypadPage.style.display = 'block';
+            }
+        }
+
+        function kurlyHasResumableSession() {
+            const savedRoute = (loadFromLocalStorage('kurlySavedRouteName') || '').trim();
+            const savedStations = JSON.parse(loadFromLocalStorage('kurlySavedStations') || '[]');
+            if (!savedRoute || !savedStations.length) return false;
+            return savedStations.every(station => {
+                const name = typeof station === 'string' ? station : station?.name;
+                return name && String(name).trim() !== '';
+            });
+        }
+
         // 시작 페이지에서 컬리로 이동
         function goToKurly() {
             currentService = 'kurly'; // 현재 서비스 설정
@@ -6368,16 +6415,28 @@
                 arrivalTimeRow.style.overflow = '';
             }
             
-            // 컬리 저장된 정류장 정보 확인
-            const kurlySavedStations = JSON.parse(loadFromLocalStorage('kurlySavedStations') || '[]');
-            const kurlySavedStationCount = loadFromLocalStorage('kurlySavedStationCount');
-            
+            const showSelectionPageAfterReset = localStorage.getItem('showSelectionPageAfterReset');
+            if (showSelectionPageAfterReset === 'true') {
+                localStorage.removeItem('showSelectionPageAfterReset');
+            }
+
+            // 어제/직전 운행 데이터가 있으면 키패드로 바로 복귀 (노선 선택 화면과 겹침 방지)
+            if (kurlyHasResumableSession()) {
+                restoreKurlySavedStations();
+                showKurlyKeypadPage();
+                updateClock();
+                if (!window.__kurlyClockInterval) {
+                    window.__kurlyClockInterval = setInterval(updateClock, 1000);
+                }
+                window.history.pushState({ page: 'kurly-keypad', service: 'kurly' }, '', window.location.pathname);
+                return;
+            }
+
             // 모든 페이지 숨김
             const selectionPage = document.getElementById('selection-page');
             const stationCountPage = document.getElementById('station-count-page');
             const stationNamesPage = document.getElementById('station-names-page');
             const kurlyStationCountPage = document.getElementById('kurly-station-count-page');
-            const kurlyStationNamesPage = document.getElementById('kurly-station-names-page');
             const keypadPage = document.getElementById('keypad-page');
             
             if (selectionPage) {
@@ -6392,34 +6451,20 @@
                 stationNamesPage.classList.add('hidden');
                 stationNamesPage.style.display = 'none';
             }
-            if (kurlyStationNamesPage) {
-                kurlyStationNamesPage.classList.add('hidden');
-                kurlyStationNamesPage.style.display = 'none';
-            }
             if (keypadPage) {
                 keypadPage.classList.add('hidden');
                 keypadPage.style.display = 'none';
             }
-            
-            // 초기화 플래그 확인
-            const showSelectionPageAfterReset = localStorage.getItem('showSelectionPageAfterReset');
-            
-            // 항상 노선 선택 화면으로 이동
+            hideKurlySetupPages();
+
             if (kurlyStationCountPage) {
                 kurlyStationCountPage.classList.remove('hidden');
                 kurlyStationCountPage.style.display = 'block';
-                // 컬리 저장된 노선 목록 업데이트
                 updateKurlySavedRoutesDisplay();
             } else {
                 console.error('kurly-station-count-page를 찾을 수 없습니다.');
             }
-            
-            // 초기화 후 선택 화면 플래그 제거
-            if (showSelectionPageAfterReset === 'true') {
-                localStorage.removeItem('showSelectionPageAfterReset');
-            }
-            
-            // URL 상태 업데이트
+
             window.history.pushState({page: 'kurly-station-count', service: 'kurly'}, '', window.location.pathname);
         }
 
@@ -10369,18 +10414,8 @@
                 
                 console.log(`컬리 카운팅 시작: 정류장 ${currentStationIndex + 1}/${stations.length}부터 시작`);
                 
-                // 페이지 전환
-                const kurlyStationNamesPage = document.getElementById('kurly-station-names-page');
-                const keypadPage = document.getElementById('keypad-page');
-                
-                if (kurlyStationNamesPage) {
-                    kurlyStationNamesPage.classList.add('hidden');
-                    kurlyStationNamesPage.style.display = 'none';
-                }
-                if (keypadPage) {
-                    keypadPage.classList.remove('hidden');
-                    keypadPage.style.display = 'block';
-                }
+                hideKurlySetupPages();
+                showKurlyKeypadPage();
                 
                 // 키패드 페이지 업데이트
                 updateKeypadPage();
@@ -10865,8 +10900,12 @@
                     updateTimePeriodButtonLabels();
                 }, 100);
                 
-                // 현재 시간에 따른 자동 시간대 선택 (컬리)
                 autoSelectTimePeriod();
+                showKurlyKeypadPage();
+                updateClock();
+                if (!window.__kurlyClockInterval) {
+                    window.__kurlyClockInterval = setInterval(updateClock, 1000);
+                }
             }
         }
     </script>
