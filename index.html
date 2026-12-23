@@ -2,13 +2,11 @@
 <html lang="ko">
 <head>
     <meta charset="UTF-8">
-    <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
-    <meta http-equiv="Pragma" content="no-cache">
-    <meta http-equiv="Expires" content="0">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>정류장 카운터</title>
-    <!-- 화면 자동 꺼짐 방지 -->
-    <script src="https://unpkg.com/nosleep.js@0.12.0/dist/NoSleep.min.js"></script>
+    <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
+    <link rel="preconnect" href="https://counter-app-25e87-default-rtdb.asia-southeast1.firebasedatabase.app">
+    <link rel="dns-prefetch" href="https://unpkg.com">
 
     <!-- PWA 설정 -->
     <meta name="theme-color" content="#4CAF50">
@@ -17,11 +15,6 @@
     <meta name="apple-mobile-web-app-title" content="정류장 카운터">
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="application-name" content="정류장 카운터">
-    
-    <!-- Firebase SDK -->
-    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
-    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-auth-compat.js"></script>
-    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-database-compat.js"></script>
     
     <!-- 매니페스트 링크 -->
     <link rel="manifest" href="manifest.json">
@@ -3470,15 +3463,95 @@
         // Firebase 초기화 (설정이 없으면 localStorage 사용)
         let database = null;
         let auth = null;
+        let firebaseReadyPromise = null;
+        let authStateBound = false;
+        let centralRouteSyncStarted = false;
         const ADMIN_UID = 'WBbqAH8YosRf7ZHGZQt7wPXQ98T2';
-        try {
-            if (firebaseConfig.apiKey !== "YOUR_API_KEY") {
-                firebase.initializeApp(firebaseConfig);
+
+        function loadExternalScript(src) {
+            return new Promise(function(resolve, reject) {
+                const existing = document.querySelector('script[src="' + src + '"]');
+                if (existing) {
+                    if (existing.dataset.loaded === '1') {
+                        resolve();
+                        return;
+                    }
+                    existing.addEventListener('load', function() { resolve(); });
+                    existing.addEventListener('error', reject);
+                    return;
+                }
+                const script = document.createElement('script');
+                script.src = src;
+                script.async = true;
+                script.onload = function() {
+                    script.dataset.loaded = '1';
+                    resolve();
+                };
+                script.onerror = reject;
+                document.head.appendChild(script);
+            });
+        }
+
+        function initializeFirebaseClient() {
+            if (database && auth) return;
+            if (typeof firebase === 'undefined' || firebaseConfig.apiKey === "YOUR_API_KEY") return;
+            try {
+                if (!firebase.apps || !firebase.apps.length) {
+                    firebase.initializeApp(firebaseConfig);
+                }
                 database = firebase.database();
                 auth = firebase.auth();
+            } catch (e) {
+                console.log('Firebase 초기화 실패, localStorage 사용:', e);
             }
-        } catch (e) {
-            console.log('Firebase 초기화 실패, localStorage 사용:', e);
+        }
+
+        function onFirebaseReady() {
+            initializeFirebaseClient();
+            if (auth && !authStateBound) {
+                authStateBound = true;
+                auth.onAuthStateChanged(function() {
+                    applyRouteEditLock();
+                    updateSavedRoutesDisplay();
+                    updateKurlySavedRoutesDisplay();
+                });
+            } else {
+                applyRouteEditLock();
+            }
+            if (!centralRouteSyncStarted) {
+                centralRouteSyncStarted = true;
+                startCentralRouteSync();
+            }
+            const noticeModal = document.getElementById('notice-modal');
+            if (noticeModal && noticeModal.classList.contains('show')) {
+                openNoticeModal();
+            } else if (typeof checkNoticeModal === 'function') {
+                checkNoticeModal();
+            }
+        }
+
+        function ensureFirebaseReady() {
+            if (database && auth) return Promise.resolve();
+            if (!firebaseReadyPromise) {
+                firebaseReadyPromise = loadExternalScript('https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js')
+                    .then(function() {
+                        return Promise.all([
+                            loadExternalScript('https://www.gstatic.com/firebasejs/10.7.1/firebase-auth-compat.js'),
+                            loadExternalScript('https://www.gstatic.com/firebasejs/10.7.1/firebase-database-compat.js')
+                        ]);
+                    })
+                    .then(function() {
+                        onFirebaseReady();
+                    })
+                    .catch(function(error) {
+                        console.log('Firebase 스크립트 로드 실패:', error);
+                    });
+            }
+            return firebaseReadyPromise;
+        }
+
+        function startDeferredLibraries() {
+            ensureFirebaseReady();
         }
 
         function isRouteAdmin() {
@@ -3641,16 +3714,10 @@
             // 왼쪽 상단 관리자 트리거 설정
             setupAdminTrigger();
             setupCharterMenuTrigger();
-            setTimeout(startCentralRouteSync, 200);
-            if (auth) {
-                auth.onAuthStateChanged(() => {
-                    applyRouteEditLock();
-                    updateSavedRoutesDisplay();
-                    updateKurlySavedRoutesDisplay();
-                });
-            } else {
-                applyRouteEditLock();
-            }
+            applyRouteEditLock();
+            requestAnimationFrame(function() {
+                requestAnimationFrame(startDeferredLibraries);
+            });
         });
 
         function runDeferredAppInit() {
@@ -3771,6 +3838,7 @@
                 alert('이메일과 비밀번호를 입력해주세요.');
                 return;
             }
+            ensureFirebaseReady().then(function() {
             if (!auth) {
                 alert('로그인을 사용할 수 없습니다.');
                 return;
@@ -3788,6 +3856,7 @@
                 alert('이메일 또는 비밀번호가 올바르지 않습니다.');
                 document.getElementById('admin-password').value = '';
                 document.getElementById('admin-password').focus();
+            });
             });
         };
 
@@ -9579,10 +9648,24 @@
         let noSleep = null;
         let wakeLock = null;
 
+        let noSleepLoadPromise = null;
+
+        function loadNoSleepLibrary() {
+            if (typeof NoSleep !== 'undefined') return Promise.resolve();
+            if (!noSleepLoadPromise) {
+                noSleepLoadPromise = loadExternalScript('https://unpkg.com/nosleep.js@0.12.0/dist/NoSleep.min.js');
+            }
+            return noSleepLoadPromise;
+        }
+
         function enableScreenWakeLock() {
             try {
                 // No Sleep 라이브러리 사용 (더 넓은 브라우저 지원)
-                if (typeof NoSleep !== 'undefined') {
+                if (typeof NoSleep === 'undefined') {
+                    loadNoSleepLibrary().then(function() {
+                        enableScreenWakeLock();
+                    }).catch(function() {});
+                } else if (!noSleep) {
                     noSleep = new NoSleep();
                     noSleep.enable();
                     console.log('No Sleep 라이브러리로 화면 자동 꺼짐 방지 활성화');
@@ -9642,6 +9725,11 @@
                     refreshing = true;
                     window.location.reload();
                 });
+                navigator.serviceWorker.addEventListener('message', function(event) {
+                    if (!event.data || event.data.type !== 'APP_UPDATED' || refreshing) return;
+                    refreshing = true;
+                    window.location.reload();
+                });
                 navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' })
                     .then(function(registration) {
                         console.log('서비스 워커 등록 성공:', registration.scope);
@@ -9661,11 +9749,6 @@
 
             // 다크모드 버튼 자동 숨김 (5초 후)
             hideThemeButton();
-            });
-            window.addEventListener('pageshow', function(event) {
-                if (event.persisted) {
-                    window.location.reload();
-                }
             });
         }
 
