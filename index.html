@@ -4,6 +4,13 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>정류장 카운터</title>
+    <script>
+        if ('serviceWorker' in navigator) {
+            navigator.serviceWorker.addEventListener('message', function(event) {
+                if (event.data && event.data.type === 'APP_UPDATED') window.location.reload();
+            });
+        }
+    </script>
     <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
     <link rel="preconnect" href="https://counter-app-25e87-default-rtdb.asia-southeast1.firebasedatabase.app">
     <link rel="dns-prefetch" href="https://unpkg.com">
@@ -9590,38 +9597,60 @@
         
         // PWA 설치 및 서비스 워커 등록
         if ('serviceWorker' in navigator) {
-            window.addEventListener('load', function() {
-                const hadController = !!navigator.serviceWorker.controller;
-                let refreshing = false;
-                navigator.serviceWorker.addEventListener('controllerchange', function() {
-                    if (!hadController || refreshing) return;
-                    refreshing = true;
-                    window.location.reload();
-                });
-                navigator.serviceWorker.addEventListener('message', function(event) {
-                    if (!event.data || event.data.type !== 'APP_UPDATED' || refreshing) return;
-                    refreshing = true;
-                    window.location.reload();
-                });
-                navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' })
-                    .then(function(registration) {
-                        console.log('서비스 워커 등록 성공:', registration.scope);
-                        registration.update();
-                        document.addEventListener('visibilitychange', function() {
-                            if (document.visibilityState === 'visible') {
-                                registration.update();
-                            }
-                        });
+            const hadController = !!navigator.serviceWorker.controller;
+            let refreshing = false;
+            function reloadForUpdate() {
+                if (refreshing || isSharing) return;
+                refreshing = true;
+                window.location.reload();
+            }
+            function checkForAppUpdate(registration) {
+                if (registration) registration.update();
+                const worker = navigator.serviceWorker.controller;
+                if (worker) worker.postMessage({ type: 'CHECK_UPDATE' });
+                if (!window.__APP_SHELL_HASH) return;
+                fetch(new URL('index.html?shell-check=1', window.location.href).href, { cache: 'no-store' })
+                    .then(function(response) { return response.text(); })
+                    .then(function(text) {
+                        let hash = 0;
+                        for (let i = 0; i < text.length; i++) {
+                            hash = ((hash << 5) - hash + text.charCodeAt(i)) | 0;
+                        }
+                        if (String(hash) !== window.__APP_SHELL_HASH) reloadForUpdate();
                     })
-                    .catch(function(error) {
-                        console.log('서비스 워커 등록 실패:', error);
+                    .catch(function() {});
+            }
+            navigator.serviceWorker.addEventListener('controllerchange', function() {
+                if (!hadController) return;
+                reloadForUpdate();
+            });
+            navigator.serviceWorker.addEventListener('message', function(event) {
+                if (!event.data || event.data.type !== 'APP_UPDATED') return;
+                reloadForUpdate();
+            });
+            navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' })
+                .then(function(registration) {
+                    console.log('서비스 워커 등록 성공:', registration.scope);
+                    checkForAppUpdate(registration);
+                    document.addEventListener('visibilitychange', function() {
+                        if (document.visibilityState === 'visible') {
+                            checkForAppUpdate(registration);
+                        }
                     });
-                
-            // 화면 자동 꺼짐 방지 활성화
-            enableScreenWakeLock();
+                    window.addEventListener('pageshow', function(event) {
+                        if (event.persisted) checkForAppUpdate(registration);
+                    });
+                })
+                .catch(function(error) {
+                    console.log('서비스 워커 등록 실패:', error);
+                });
 
-            // 다크모드 버튼 자동 숨김 (5초 후)
-            hideThemeButton();
+            window.addEventListener('load', function() {
+                // 화면 자동 꺼짐 방지 활성화
+                enableScreenWakeLock();
+
+                // 다크모드 버튼 자동 숨김 (5초 후)
+                hideThemeButton();
             });
         }
 
