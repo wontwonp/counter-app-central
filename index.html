@@ -3725,10 +3725,6 @@
             loadSavedStations();
             loadArrivalTimes();
             loadSavedTimePeriod();
-            const savedEveningMode = localStorage.getItem('isEveningMode');
-            if (savedEveningMode === 'true') {
-                isEveningMode = true;
-            }
             updateSavedRoutesDisplay();
             checkDateChangeAndReset();
             setKoreanInputMode();
@@ -5703,133 +5699,35 @@
             const now = new Date();
             const currentHour = now.getHours();
             const currentMinute = now.getMinutes();
-            const currentTimeInMinutes = currentHour * 60 + currentMinute;
-            
-            // 컬리일 때: 시간대별 자동 선택 로직
-            if (currentService === 'kurly') {
-                // 00시~05시 사이면 퇴근운행 자동 선택
-                if (currentHour >= 0 && currentHour < 5) {
-                    selectedTimePeriod = 'evening';
-                    console.log(`컬리: ${currentHour}시${currentMinute}분 - 퇴근운행 자동 선택 (00시~05시)`);
+            const hasNightService = currentService === 'coupang' && stations && stations.length > 0 && stations.some(station =>
+                station.departureTime && station.departureTime.nightHour !== undefined
+            );
+
+            // 01:00~02:59 퇴근, 03:00~11:59 오전, 12:00~00:59 오후
+            if (currentService === 'kurly' && currentHour >= 1 && currentHour < 3) {
+                selectedTimePeriod = 'evening';
+            } else if (hasNightService) {
+                if (currentHour >= 4 && currentHour <= 9) {
+                    selectedTimePeriod = 'morning';
+                } else if (currentHour >= 13 && currentHour <= 18) {
+                    selectedTimePeriod = 'afternoon';
+                } else if (currentHour >= 19 && currentHour <= 21) {
+                    selectedTimePeriod = 'night';
                 } else {
-                    // 정류장 정보가 있으면 출발시간 기준으로 자동 선택
-                    if (stations && stations.length > 0 && stations[0] && stations[0].departureTime) {
-                        const firstStation = stations[0];
-                        const morningHour = firstStation.departureTime.morningHour || 8;
-                        const morningMinute = firstStation.departureTime.morningMinute || 0;
-                        const afternoonHour = firstStation.departureTime.afternoonHour || 17;
-                        const afternoonMinute = firstStation.departureTime.afternoonMinute || 0;
-                        
-                        const morningTimeInMinutes = morningHour * 60 + morningMinute;
-                        const afternoonTimeInMinutes = afternoonHour * 60 + afternoonMinute;
-                        
-                        // 첫번째 운행: 운행시간 30분 전~운행시간 사이면 첫번째 운행 자동 선택
-                        // 두번째 운행: 운행시간 30분 전~운행시간 사이면 두번째 운행 자동 선택
-                        const morningStartTime = morningTimeInMinutes - 30; // 30분 전
-                        const afternoonStartTime = afternoonTimeInMinutes - 30; // 30분 전
-                        
-                        if (currentTimeInMinutes >= morningStartTime && currentTimeInMinutes < morningTimeInMinutes) {
-                            selectedTimePeriod = 'morning';
-                            console.log(`컬리: ${currentHour}시${currentMinute}분 - ${morningHour}시${morningMinute}분운행 자동 선택 (30분 전)`);
-                        } else if (currentTimeInMinutes >= afternoonStartTime && currentTimeInMinutes < afternoonTimeInMinutes) {
-                            selectedTimePeriod = 'afternoon';
-                            console.log(`컬리: ${currentHour}시${currentMinute}분 - ${afternoonHour}시${afternoonMinute}분운행 자동 선택 (30분 전)`);
-                        } else {
-                            // 기본값은 morning
-                            if (!selectedTimePeriod) {
-                                selectedTimePeriod = 'morning';
-                            }
-                            console.log(`컬리: ${currentHour}시${currentMinute}분 - 기본값(morning) 유지`);
-                        }
-                    } else {
-                        // 정류장 정보가 없으면 저장된 정류장 정보에서 확인
-                        const kurlySavedStations = JSON.parse(loadFromLocalStorage('kurlySavedStations') || '[]');
-                        if (kurlySavedStations && kurlySavedStations.length > 0) {
-                            const firstStation = kurlySavedStations[0];
-                            if (firstStation && typeof firstStation === 'object' && firstStation.departureTime) {
-                                const morningHour = firstStation.departureTime.morningHour || 8;
-                                const morningMinute = firstStation.departureTime.morningMinute || 0;
-                                const afternoonHour = firstStation.departureTime.afternoonHour || 17;
-                                const afternoonMinute = firstStation.departureTime.afternoonMinute || 0;
-                                
-                                const morningTimeInMinutes = morningHour * 60 + morningMinute;
-                                const afternoonTimeInMinutes = afternoonHour * 60 + afternoonMinute;
-                                
-                                const morningStartTime = morningTimeInMinutes - 30;
-                                const afternoonStartTime = afternoonTimeInMinutes - 30;
-                                
-                                if (currentTimeInMinutes >= morningStartTime && currentTimeInMinutes < morningTimeInMinutes) {
-                                    selectedTimePeriod = 'morning';
-                                    console.log(`컬리: ${currentHour}시${currentMinute}분 - ${morningHour}시${morningMinute}분운행 자동 선택 (저장된 정보, 30분 전)`);
-                                } else if (currentTimeInMinutes >= afternoonStartTime && currentTimeInMinutes < afternoonTimeInMinutes) {
-                                    selectedTimePeriod = 'afternoon';
-                                    console.log(`컬리: ${currentHour}시${currentMinute}분 - ${afternoonHour}시${afternoonMinute}분운행 자동 선택 (저장된 정보, 30분 전)`);
-                                } else {
-                                    if (!selectedTimePeriod) {
-                                        selectedTimePeriod = 'morning';
-                                    }
-                                    console.log(`컬리: ${currentHour}시${currentMinute}분 - 기본값(morning) 유지 (저장된 정보)`);
-                                }
-                            } else {
-                                // 저장된 정보도 없으면 기본값
-                                if (!selectedTimePeriod) {
-                                    selectedTimePeriod = 'morning';
-                                }
-                                console.log(`컬리: 정류장 정보 없음 - 기본값(morning) 유지`);
-                            }
-                        } else {
-                            // 저장된 정보도 없으면 기본값
-                            if (!selectedTimePeriod) {
-                                selectedTimePeriod = 'morning';
-                            }
-                            console.log(`컬리: 정류장 정보 없음 - 기본값(morning) 유지`);
-                        }
-                    }
+                    selectedTimePeriod = 'morning';
                 }
+            } else if (currentHour >= 3 && currentHour < 12) {
+                selectedTimePeriod = 'morning';
             } else {
-                // 쿠팡/다이소일 때: 기존 로직 유지
-                // 심야운행이 체크되어 있는지 확인
-                const hasNightService = stations && stations.length > 0 && stations.some(station => 
-                    station.departureTime && station.departureTime.nightHour !== undefined
-                );
-                
-                if (hasNightService) {
-                    // 심야운행이 있으면 새로운 시간대 기준 적용
-                    // 04~09시: 오전운행, 13~18시: 오후운행, 19~21시: 심야운행
-                    if (currentHour >= 4 && currentHour <= 9) {
-                        selectedTimePeriod = 'morning';
-                        console.log(`${currentService === 'newservice' ? '다이소' : '쿠팡'}: ${currentHour}시는 오전 범위 (4-9시)`);
-                    } else if (currentHour >= 13 && currentHour <= 18) {
-                        selectedTimePeriod = 'afternoon';
-                        console.log(`${currentService === 'newservice' ? '다이소' : '쿠팡'}: ${currentHour}시는 오후 범위 (13-18시)`);
-                    } else if (currentHour >= 19 && currentHour <= 21) {
-                        selectedTimePeriod = 'night';
-                        console.log(`${currentService === 'newservice' ? '다이소' : '쿠팡'}: ${currentHour}시는 심야운행 범위 (19-21시)`);
-                    } else {
-                        // 기본값은 오전
-                        selectedTimePeriod = 'morning';
-                        console.log(`${currentService === 'newservice' ? '다이소' : '쿠팡'}: ${currentHour}시는 기본값(오전)`);
-                    }
-                } else {
-                    // 심야운행이 없으면 기존 로직
-                    // 오전: 00시~12시, 오후: 12시01분~23시59분
-                    if (currentHour >= 0 && currentHour <= 12) {
-                        selectedTimePeriod = 'morning';
-                        console.log(`${currentService === 'newservice' ? '다이소' : '쿠팡'}: ${currentHour}시는 오전 범위 (0-12시)`);
-                    } else {
-                        selectedTimePeriod = 'afternoon';
-                        console.log(`${currentService === 'newservice' ? '다이소' : '쿠팡'}: ${currentHour}시는 오후 범위 (13-23시)`);
-                    }
-                }
+                selectedTimePeriod = 'afternoon';
             }
-            
+
+            isEveningMode = currentService === 'kurly' && selectedTimePeriod === 'evening';
             console.log(`현재 시간: ${currentHour}시${currentMinute}분, 자동 선택된 시간대: ${selectedTimePeriod}`);
             
-            // 버튼 업데이트
             updateTimePeriodButtons();
-            
-            // localStorage에 저장
             localStorage.setItem('selectedTimePeriod', selectedTimePeriod);
+            localStorage.setItem('isEveningMode', isEveningMode.toString());
         }
         
         // 컬리 시간 체크 함수 (해당 운행 시간에 도달했는지 확인)
@@ -6276,6 +6174,7 @@
         function goToNewService() {
             currentService = 'newservice'; // 현재 서비스 설정
             loadActiveServiceCountState();
+            autoSelectTimePeriod();
             
             // 심야운행 체크박스 숨김 (다이소에서는 사용하지 않음)
             const globalNightServiceLabel = document.getElementById('global-night-service-label');
@@ -6389,6 +6288,7 @@
         function goToKurly() {
             currentService = 'kurly'; // 현재 서비스 설정
             loadActiveServiceCountState();
+            autoSelectTimePeriod();
             
             // 심야운행 체크박스 숨김 (컬리에서는 사용하지 않음)
             const globalNightServiceLabel = document.getElementById('global-night-service-label');
@@ -6830,6 +6730,8 @@
                 restoreRouteCountSession(routeName, currentService);
                 saveToLocalStorage('savedStations', JSON.stringify(stations));
                 persistCurrentRouteProgress();
+                autoSelectTimePeriod();
+                isEveningMode = false;
                 
                 // 첫 번째 정류장부터 시작하도록 명시적으로 초기화
                 console.log('startCounting: currentStationIndex를 0으로 설정');
@@ -7462,7 +7364,7 @@
                 document.getElementById('number-display').textContent = '0';
                 
                 // 퇴근운행 모드일 때는 역순으로 이동
-                if (isEveningMode) {
+                if (currentService === 'kurly' && (isEveningMode || selectedTimePeriod === 'evening')) {
                     // 역순: 마지막 정류장에서 첫 번째 정류장으로
                     if (currentStationIndex > 0) {
                         currentStationIndex--;
@@ -7804,7 +7706,7 @@
             const isKeypadDisabled = enterBtn && enterBtn.disabled;
 
             // 퇴근운행은 마지막 정류장부터 역순으로 진행
-            if (isEveningMode) {
+            if (currentService === 'kurly' && isEveningMode) {
                 if (currentStationIndex === 0 && isKeypadDisabled) {
                     alert('모든 정류장 카운팅이 완료된 상태에서는 삭제할 수 없습니다.');
                     return;
@@ -8032,7 +7934,7 @@
                 
                 // 45명 도달 시 다음 정류장으로 이동
                 if (currentTotal >= 45 && currentStationIndex < stations.length - 1) {
-                    if (isEveningMode) {
+                    if (currentService === 'kurly' && isEveningMode) {
                         // 퇴근운행 모드일 때는 역순
                         if (currentStationIndex > 0) {
                             currentStationIndex--;
@@ -8074,25 +7976,8 @@
         }
         
         function loadSavedTimePeriod() {
-            // 퇴근운행 모드 복원
-            const savedEveningMode = localStorage.getItem('isEveningMode');
-            if (savedEveningMode === 'true') {
-                isEveningMode = true;
-            } else {
-                isEveningMode = false;
-            }
-            
-            // 자동 시간대 선택 먼저 실행
+            // 앱을 켤 때는 현재 시각 기준으로 운행을 고른다
             autoSelectTimePeriod();
-            
-            // 저장된 설정이 있으면 덮어쓰기 (수동 선택 우선)
-            const savedPeriod = localStorage.getItem('selectedTimePeriod');
-            if (savedPeriod) {
-                selectedTimePeriod = savedPeriod;
-                // 퇴근운행 모드 설정
-                isEveningMode = (savedPeriod === 'evening');
-                updateTimePeriodButtons();
-            }
             
             // 도착시간 복원 (각 시간대별)
             const savedMorningArrivalTime = localStorage.getItem('morningArrivalTime');
@@ -8494,26 +8379,12 @@
             let tableWidth = colWidths.reduce((sum, width) => sum + width, 0);
 
             // 도착시간 문구 등으로 표가 넓어지면 캔버스도 맞춤
-            // 컬리는 다이소 공유 이미지와 같은 비율의 좌우 여백을 둔다
-            // 카카오톡 미리보기는 다이소보다 가로로 긴 이미지를 좌우로 잘라 보여 주므로, 컬리 너비를 다이소 캔버스 안에 맞춘다
+            // 컬리 글자는 다이소와 같은 크기로 맞추고, 굵게 표시한다
             if (isKurly) {
                 const previewCanvasWidth = 1300;
-                const daisoSideMargin = 103;
-                const daisoCanvasWidth = 1300;
-                const sideMarginFor = (width) => Math.round(daisoSideMargin * width / (daisoCanvasWidth - daisoSideMargin * 2));
-                let fitGuard = 0;
-                while (tableWidth + sideMarginFor(tableWidth) * 2 > previewCanvasWidth && fitGuard < 16) {
-                    const fitScale = previewCanvasWidth / (tableWidth + sideMarginFor(tableWidth) * 2);
-                    const nextHeaderFontSize = Math.max(16, Math.floor(headerFontSize * fitScale));
-                    const nextBodyFontSize = Math.max(14, Math.floor(bodyFontSize * fitScale));
-                    if (nextHeaderFontSize === headerFontSize && nextBodyFontSize === bodyFontSize) {
-                        break;
-                    }
-                    headerFontSize = nextHeaderFontSize;
-                    bodyFontSize = nextBodyFontSize;
-                    textYOffset = Math.round(bodyFontSize * 0.28);
-
-                    ctx.font = `${bodyFontSize}px Arial`;
+                const maxTableWidth = previewCanvasWidth - 40;
+                const layoutKurlyColumns = () => {
+                    ctx.font = `bold ${bodyFontSize}px Arial`;
                     maxStationNameWidth = 0;
                     stations.forEach(station => {
                         const stationText = `${stations.indexOf(station) + 1}. ${station.name}`;
@@ -8526,47 +8397,37 @@
                     if (arrivalTextWidth > maxStationNameWidth) {
                         maxStationNameWidth = arrivalTextWidth;
                     }
-
-                    const fitTempTableWidth = previewCanvasWidth - 20;
-                    const fitMinFirstColWidth = fitTempTableWidth * 0.4;
                     ctx.font = `bold ${headerFontSize}px Arial`;
                     const fitRouteTitleWidth = ctx.measureText(displayRouteName).width;
-                    const fitRequiredFirstColWidth = Math.max(fitMinFirstColWidth, maxStationNameWidth + 30, fitRouteTitleWidth + 30);
                     const fitDepartureTimeTextWidth = ctx.measureText('출발시간').width;
                     const fitPassengerCountTextWidth = ctx.measureText('승차인원').width;
-                    ctx.font = `${bodyFontSize}px Arial`;
+                    const eveningHeaderWidth = ctx.measureText('퇴근인원').width;
+                    ctx.font = `bold ${bodyFontSize}px Arial`;
                     const fitTimeDataWidth = Math.max(ctx.measureText('22:00').width, fitDepartureTimeTextWidth);
-                    const fitCountDataWidth = Math.max(ctx.measureText('999').width, fitPassengerCountTextWidth);
-                    const fitDepartureTimeColWidth = fitTimeDataWidth + 10;
-                    const fitPassengerCountColWidth = fitCountDataWidth + 10;
-
-                    colWidths[0] = fitRequiredFirstColWidth;
-                    colWidths[1] = fitDepartureTimeColWidth;
-                    colWidths[2] = fitPassengerCountColWidth;
-                    colWidths[3] = fitDepartureTimeColWidth;
-                    colWidths[4] = fitPassengerCountColWidth;
+                    const fitCountDataWidth = Math.max(ctx.measureText('999').width, fitPassengerCountTextWidth, eveningHeaderWidth);
+                    colWidths[0] = Math.max(maxStationNameWidth + 24, fitRouteTitleWidth + 24);
+                    colWidths[1] = fitTimeDataWidth + 16;
+                    colWidths[2] = fitCountDataWidth + 16;
+                    colWidths[3] = fitTimeDataWidth + 16;
+                    colWidths[4] = fitCountDataWidth + 16;
                     if (hasNightService) {
-                        colWidths[5] = fitDepartureTimeColWidth;
-                        colWidths[6] = fitPassengerCountColWidth;
-                        colWidths[7] = fitPassengerCountColWidth;
+                        colWidths[5] = fitTimeDataWidth + 16;
+                        colWidths[6] = fitCountDataWidth + 16;
+                        colWidths[7] = fitCountDataWidth + 16;
                     } else {
-                        colWidths[5] = fitPassengerCountColWidth;
+                        colWidths[5] = fitCountDataWidth + 16;
                     }
                     tableWidth = colWidths.reduce((sum, width) => sum + width, 0);
-                    fitGuard++;
-                }
-                if (tableWidth + sideMarginFor(tableWidth) * 2 > previewCanvasWidth) {
-                    const columnScale = previewCanvasWidth / (tableWidth + sideMarginFor(tableWidth) * 2);
-                    for (let i = 0; i < colWidths.length; i++) {
-                        colWidths[i] = colWidths[i] * columnScale;
-                    }
-                    tableWidth = colWidths.reduce((sum, width) => sum + width, 0);
-                    headerFontSize = Math.max(12, Math.floor(headerFontSize * columnScale));
-                    bodyFontSize = Math.max(12, Math.floor(bodyFontSize * columnScale));
+                };
+                layoutKurlyColumns();
+                while (tableWidth > maxTableWidth && bodyFontSize > 24) {
+                    const fitScale = maxTableWidth / tableWidth;
+                    headerFontSize = Math.max(24, Math.floor(headerFontSize * fitScale));
+                    bodyFontSize = Math.max(24, Math.floor(bodyFontSize * fitScale));
                     textYOffset = Math.round(bodyFontSize * 0.28);
+                    layoutKurlyColumns();
                 }
-                const sideMargin = sideMarginFor(tableWidth);
-                canvas.width = Math.min(previewCanvasWidth, tableWidth + sideMargin * 2);
+                canvas.width = previewCanvasWidth;
                 ctx.fillStyle = '#ffffff';
                 ctx.fillRect(0, 0, canvas.width, canvas.height);
             } else if (tableWidth + 40 > canvas.width) {
@@ -8657,7 +8518,7 @@
             }
             
             // 데이터 행들 (글자 크기 증가)
-            ctx.font = `${bodyFontSize}px Arial`;
+            ctx.font = `${isKurly ? 'bold ' : ''}${bodyFontSize}px Arial`;
             ctx.textAlign = 'left';
             
             stations.forEach((station, index) => {
@@ -8849,7 +8710,7 @@
                 
                 // 도착시간 행 텍스트
                 ctx.fillStyle = '#000000';
-                ctx.font = `${bodyFontSize}px Arial`;
+                ctx.font = `bold ${bodyFontSize}px Arial`;
                 ctx.textAlign = 'left';
                 const arrivalText = `${stations.length + 1}. 마켓컬리 창원센터 도착 시간 기재`;
                 ctx.fillText(arrivalText, tableX + 10, arrivalRowY + rowHeight/2 + textYOffset);
@@ -10404,6 +10265,7 @@
                 localStorage.setItem('kurlySavedRouteName', routeName);
                 localStorage.setItem('kurlySavedStations', JSON.stringify(stations));
                 persistCurrentRouteProgress();
+                autoSelectTimePeriod();
                 
                 // 카운팅 시작 시 정방향은 첫 정류장, 퇴근운행은 마지막 정류장부터 시작
                 console.log('=== startKurlyCounting() 호출 ===');
